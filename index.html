@@ -1,0 +1,2458 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>معركة المعرفة – KNOWLEDGE AIR RACE</title>
+    <!-- تحميل Tailwind CSS للتصميم المتجاوب والحديث -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط Cairo و Tajawal للغة العربية -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة Three.js للرسوميات ثلاثية الأبعاد -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            font-family: 'Cairo', sans-serif;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            color: #f8fafc;
+        }
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
+        }
+        .ui-layer {
+            position: relative;
+            z-index: 10;
+            pointer-events: none;
+            width: 100%;
+            height: 100%;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        /* تأثيرات زجاجية للوحات قمرة القيادة */
+        .cockpit-glass {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .cockpit-p1 {
+            border-top: 4px solid #3b82f6;
+            box-shadow: 0 0 25px rgba(59, 130, 246, 0.25);
+        }
+        .cockpit-p2 {
+            border-top: 4px solid #ef4444;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.25);
+        }
+        /* تأثير وميض زر الصاروخ */
+        @keyframes pulse-missile {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 15px rgba(245, 158, 11, 0.8); }
+            50% { transform: scale(1.06); box-shadow: 0 0 30px rgba(239, 68, 68, 1); }
+        }
+        .missile-ready {
+            animation: pulse-missile 1s infinite;
+        }
+        /* شريط التمرير المخصص للوحة المعلم */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        /* البطاقات الطائرة لأسماء اللاعبين فوق الطائرات */
+        .plane-tag {
+            position: fixed;
+            z-index: 5;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- حاوية الرسم ثلاثي الأبعاد -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- بطاقات الأسماء ثلاثية الأبعاد المتتبعة للطائرات -->
+    <div id="p1-floating-tag" class="plane-tag hidden">
+        <div class="bg-blue-600/90 text-white px-3 py-1 rounded-full text-xs md:text-sm font-bold border-2 border-blue-300 shadow-lg flex items-center gap-1">
+            <span>✈️</span>
+            <span id="p1-tag-name">اللاعب الأول</span>
+        </div>
+        <div class="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-blue-300 mx-auto"></div>
+    </div>
+
+    <div id="p2-floating-tag" class="plane-tag hidden">
+        <div class="bg-red-600/90 text-white px-3 py-1 rounded-full text-xs md:text-sm font-bold border-2 border-red-300 shadow-lg flex items-center gap-1">
+            <span>✈️</span>
+            <span id="p2-tag-name">اللاعب الثاني</span>
+        </div>
+        <div class="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-red-300 mx-auto"></div>
+    </div>
+
+    <!-- طبقة واجهة المستخدم الرئيسية -->
+    <div class="ui-layer flex flex-col justify-between">
+
+        <!-- 1. شاشة البداية وإعداد المنافسة -->
+        <div id="setup-screen" class="interactive fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+            <div class="cockpit-glass max-w-2xl w-full rounded-3xl p-6 md:p-8 border border-slate-700/80 shadow-2xl">
+                <div class="text-center mb-6">
+                    <span class="inline-block bg-amber-500/20 text-amber-300 border border-amber-500/40 px-4 py-1 rounded-full text-xs font-bold mb-2">
+                        KNOWLEDGE AIR RACE • التحدي التعليمي ثلاثي الأبعاد
+                    </span>
+                    <h1 class="text-2xl md:text-4xl font-black text-white tracking-wide">
+                        أهلاً بكما في معركة المعرفة الجوية!
+                    </h1>
+                    <p id="lesson-subtitle" class="text-slate-300 text-sm md:text-base mt-2">
+                        المادة: العلوم (الصف السادس الابتدائي) | الدرس: تصنيف المحاليل
+                    </p>
+                </div>
+
+                <!-- حقول إدخال أسماء اللاعبين -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+                    <!-- اللاعب الأول -->
+                    <div class="bg-blue-950/40 border-2 border-blue-500/50 rounded-2xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-blue-400 font-bold text-lg">الطيار الأول</span>
+                            <span class="bg-blue-600 text-white text-xs px-3 py-1 rounded-full font-bold">لون الطائرة: أزرق 🔵</span>
+                        </div>
+                        <label class="block text-xs text-slate-300 mb-1">أدخل اسمك هنا:</label>
+                        <input type="text" id="input-p1-name" placeholder="اكتب اسم الطالب الأول..." maxlength="18"
+                            class="w-full bg-slate-900/90 border border-blue-500/50 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-blue-400 transition">
+                    </div>
+
+                    <!-- اللاعب الثاني -->
+                    <div class="bg-red-950/40 border-2 border-red-500/50 rounded-2xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-red-400 font-bold text-lg">الطيار الثاني</span>
+                            <span class="bg-red-600 text-white text-xs px-3 py-1 rounded-full font-bold">لون الطائرة: أحمر 🔴</span>
+                        </div>
+                        <label class="block text-xs text-slate-300 mb-1">أدخل اسمك هنا:</label>
+                        <input type="text" id="input-p2-name" placeholder="اكتب اسم الطالب الثاني..." maxlength="18"
+                            class="w-full bg-slate-900/90 border border-red-500/50 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-red-400 transition">
+                    </div>
+                </div>
+
+                <!-- تنبيه التحقق من الأسماء -->
+                <div id="setup-error" class="hidden bg-amber-500/20 border border-amber-500 text-amber-200 text-sm px-4 py-2 rounded-xl mb-4 text-center font-bold">
+                    ⚠️ يرجى إدخال اسمي الطالبين قبل بدء المنافسة!
+                </div>
+
+                <!-- أزرار التحكم -->
+                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button id="btn-start-race" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black text-lg py-4 px-6 rounded-2xl shadow-lg shadow-emerald-900/40 transform hover:scale-[1.02] transition flex items-center justify-center gap-2">
+                        <span>🚀</span>
+                        <span>ابدأ المنافسة</span>
+                    </button>
+                    <button id="btn-open-teacher" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold py-4 px-6 rounded-2xl transition flex items-center justify-center gap-2">
+                        <span>⚙️</span>
+                        <span>لوحة تحكم المعلم (<span id="q-count-badge">0</span> سؤال)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. شاشة العد التنازلي -->
+        <div id="countdown-overlay" class="hidden fixed inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
+            <div class="bg-slate-950/60 backdrop-blur-sm px-10 py-6 rounded-3xl border border-white/20 text-center">
+                <p id="countdown-players" class="text-xl md:text-2xl font-bold text-amber-300 mb-2"></p>
+                <div id="countdown-number" class="text-7xl md:text-9xl font-black text-white drop-shadow-[0_0_25px_rgba(255,255,255,0.8)]">
+                    3
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. واجهة السباق الرئيسية (HUD) -->
+        <div id="race-hud" class="hidden flex-col justify-between h-full p-2 md:p-4">
+            
+            <!-- الشريط العلوي: حالة السباق، المتانة، التقدم، الصوت -->
+            <div class="interactive w-full max-w-7xl mx-auto cockpit-glass rounded-2xl p-2.5 md:p-3 flex flex-col gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <!-- بيانات اللاعب الأول -->
+                    <div class="flex items-center gap-3 flex-1 min-w-[200px]">
+                        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-black text-lg shadow-md">1</div>
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between">
+                                <span id="hud-p1-name" class="font-black text-blue-300 text-sm md:text-base">اللاعب 1</span>
+                                <span class="text-xs font-bold text-slate-300">المتانة: <span id="hud-p1-hp-text" class="text-emerald-400">100%</span></span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-1 border border-slate-700">
+                                <div id="hud-p1-hp-bar" class="h-full bg-gradient-to-l from-blue-400 to-emerald-400 transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                            <div class="flex gap-3 text-[11px] mt-1 font-bold">
+                                <span class="text-emerald-400">✔ صحيح: <span id="hud-p1-correct">0</span></span>
+                                <span class="text-rose-400">✘ خطأ: <span id="hud-p1-wrong">0</span></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- مؤشر حالة السباق الوسطي -->
+                    <div class="flex flex-col items-center justify-center px-3 py-1 bg-slate-900/90 rounded-xl border border-slate-700 text-center min-w-[220px]">
+                        <div id="race-status-banner" class="text-xs md:text-sm font-black text-amber-300">
+                            تعادل! المنافسة ما زالت مفتوحة
+                        </div>
+                        <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
+                            <span>المتبقي: <span id="hud-remaining-q" class="text-white font-bold">0</span></span>
+                            <span class="text-emerald-400 font-bold" title="أسئلة كل لاعب مختلفة تماماً لمنع الغش">🛡️ أسئلة مستقلة</span>
+                        </div>
+                    </div>
+
+                    <!-- بيانات اللاعب الثاني -->
+                    <div class="flex items-center gap-3 flex-1 min-w-[200px] justify-end text-left">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-300">المتانة: <span id="hud-p2-hp-text" class="text-emerald-400">100%</span></span>
+                                <span id="hud-p2-name" class="font-black text-red-300 text-sm md:text-base">اللاعب 2</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-1 border border-slate-700">
+                                <div id="hud-p2-hp-bar" class="h-full bg-gradient-to-r from-red-400 to-emerald-400 transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                            <div class="flex justify-end gap-3 text-[11px] mt-1 font-bold">
+                                <span class="text-emerald-400">✔ صحيح: <span id="hud-p2-correct">0</span></span>
+                                <span class="text-rose-400">✘ خطأ: <span id="hud-p2-wrong">0</span></span>
+                            </div>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center font-black text-lg shadow-md">2</div>
+                    </div>
+
+                    <!-- أزرار التحكم السريعة (الصوت + المعلم) -->
+                    <div class="flex items-center gap-1.5">
+                        <button id="btn-toggle-audio" title="كتم/تشغيل الصوت" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-600 text-sm">
+                            🔊
+                        </button>
+                        <button id="btn-hud-teacher" title="إعدادات المعلم" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-600 text-sm">
+                            ⚙️
+                        </button>
+                    </div>
+                </div>
+
+                <!-- مسار السباق المصغر (Mini-Map Track) -->
+                <div class="relative w-full h-5 bg-slate-900 rounded-full border border-slate-700 px-3 flex items-center">
+                    <div class="w-full h-1 bg-slate-700 rounded-full relative">
+                        <!-- خط النهاية -->
+                        <div class="absolute left-0 top-1/2 -translate-y-1/2 text-xs">🏁</div>
+                        <!-- موقع الطائرة الزرقاء -->
+                        <div id="minimap-p1" class="absolute top-1/2 -translate-y-1/2 transition-all duration-500 text-sm" style="right: 5%;">
+                            <span class="bg-blue-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold shadow">✈️1</span>
+                        </div>
+                        <!-- موقع الطائرة الحمراء -->
+                        <div id="minimap-p2" class="absolute top-1/2 -translate-y-1/2 transition-all duration-500 text-sm" style="right: 5%;">
+                            <span class="bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold shadow">✈️2</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- المنطقة الوسطى مفتوحة بالكامل لرؤية الطائرات والصواريخ والانفجارات بوضوح -->
+            <div id="center-battle-alert" class="hidden mx-auto bg-amber-500/90 text-slate-950 font-black px-6 py-2 rounded-full shadow-xl text-sm md:text-lg animate-bounce">
+                🚀 صاروخ في الجو!
+            </div>
+
+            <!-- القسم السفلي: لوحتا قمرة القيادة المستقلتان للاعبين -->
+            <div id="cockpits-container" class="interactive w-full max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6">
+                
+                <!-- قمرة قيادة اللاعب الأول (الأزرق) -->
+                <div id="cockpit-p1" class="cockpit-glass cockpit-p1 rounded-2xl p-3 md:p-4 flex flex-col justify-between transition-all duration-300">
+                    <div>
+                        <div class="flex items-center justify-between border-b border-slate-700/80 pb-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-blue-500 inline-block"></span>
+                                <span id="cockpit-p1-title" class="font-black text-blue-300 text-sm md:text-base">قمرة: اللاعب 1</span>
+                                <span id="p1-q-type" class="text-[11px] bg-blue-950 text-blue-200 px-2 py-0.5 rounded-md border border-blue-700/50">اختر</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs text-slate-400">سؤال <span id="p1-q-num" class="text-white font-bold">1</span></span>
+                                <span id="p1-timer" class="bg-slate-800 text-amber-300 font-mono font-bold text-xs px-2 py-0.5 rounded-md border border-slate-600">20s</span>
+                            </div>
+                        </div>
+
+                        <!-- منطقة زر إطلاق الصاروخ للاعب 1 -->
+                        <div id="p1-missile-box" class="hidden mb-2 bg-gradient-to-r from-amber-600/30 to-red-600/30 border border-amber-400 rounded-xl p-2 flex items-center justify-between">
+                            <span class="text-xs font-black text-amber-300">🔥 أنت في المقدمة! أطلق الصاروخ الآن</span>
+                            <button id="btn-p1-fire" class="missile-ready bg-gradient-to-r from-amber-500 to-red-600 text-white font-black text-xs md:text-sm px-4 py-1.5 rounded-lg shadow-lg">
+                                🚀 إطلاق صاروخ
+                            </button>
+                        </div>
+
+                        <!-- نص السؤال والصورة إن وجدت -->
+                        <div class="mb-2">
+                            <p id="p1-question-text" class="text-sm md:text-base font-bold text-white leading-snug">
+                                جاري تحميل السؤال...
+                            </p>
+                            <img id="p1-question-img" src="" alt="صورة علمية" class="hidden max-h-24 mx-auto mt-2 rounded-lg border border-slate-600 object-contain bg-white/90 p-1">
+                        </div>
+                    </div>
+
+                    <!-- خيارات الإجابة أو حقل الإدخال -->
+                    <div id="p1-options-area" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1"></div>
+
+                    <!-- منطقة التغذية الراجعة -->
+                    <div id="p1-feedback" class="hidden mt-2 p-2.5 rounded-xl text-xs md:text-sm font-bold"></div>
+                </div>
+
+                <!-- قمرة قيادة اللاعب الثاني (الأحمر) -->
+                <div id="cockpit-p2" class="cockpit-glass cockpit-p2 rounded-2xl p-3 md:p-4 flex flex-col justify-between transition-all duration-300">
+                    <div>
+                        <div class="flex items-center justify-between border-b border-slate-700/80 pb-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
+                                <span id="cockpit-p2-title" class="font-black text-red-300 text-sm md:text-base">قمرة: اللاعب 2</span>
+                                <span id="p2-q-type" class="text-[11px] bg-red-950 text-red-200 px-2 py-0.5 rounded-md border border-red-700/50">اختر</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs text-slate-400">سؤال <span id="p2-q-num" class="text-white font-bold">1</span></span>
+                                <span id="p2-timer" class="bg-slate-800 text-amber-300 font-mono font-bold text-xs px-2 py-0.5 rounded-md border border-slate-600">20s</span>
+                            </div>
+                        </div>
+
+                        <!-- منطقة زر إطلاق الصاروخ للاعب 2 -->
+                        <div id="p2-missile-box" class="hidden mb-2 bg-gradient-to-r from-amber-600/30 to-red-600/30 border border-amber-400 rounded-xl p-2 flex items-center justify-between">
+                            <span class="text-xs font-black text-amber-300">🔥 أنت في المقدمة! أطلق الصاروخ الآن</span>
+                            <button id="btn-p2-fire" class="missile-ready bg-gradient-to-r from-amber-500 to-red-600 text-white font-black text-xs md:text-sm px-4 py-1.5 rounded-lg shadow-lg">
+                                🚀 إطلاق صاروخ
+                            </button>
+                        </div>
+
+                        <!-- نص السؤال والصورة إن وجدت -->
+                        <div class="mb-2">
+                            <p id="p2-question-text" class="text-sm md:text-base font-bold text-white leading-snug">
+                                جاري تحميل السؤال...
+                            </p>
+                            <img id="p2-question-img" src="" alt="صورة علمية" class="hidden max-h-24 mx-auto mt-2 rounded-lg border border-slate-600 object-contain bg-white/90 p-1">
+                        </div>
+                    </div>
+
+                    <!-- خيارات الإجابة أو حقل الإدخال -->
+                    <div id="p2-options-area" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1"></div>
+
+                    <!-- منطقة التغذية الراجعة -->
+                    <div id="p2-feedback" class="hidden mt-2 p-2.5 rounded-xl text-xs md:text-sm font-bold"></div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 4. شاشة إعلان الفائز والنتائج النهائية -->
+        <div id="victory-screen" class="hidden interactive fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+            <div class="cockpit-glass max-w-3xl w-full rounded-3xl p-6 md:p-8 border-2 border-amber-400/60 text-center shadow-2xl">
+                <div class="text-5xl mb-2">🏆</div>
+                <p id="victory-reason" class="text-amber-300 font-bold text-sm md:text-base mb-1">انتهت المعركة الجوية!</p>
+                <h2 id="winner-headline" class="text-3xl md:text-5xl font-black text-white mb-6">
+                    الفائز: ...
+                </h2>
+
+                <!-- جدول الإحصائيات التفصيلية -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 text-right">
+                    <!-- بطاقة نتائج اللاعب الأول -->
+                    <div id="res-card-p1" class="bg-blue-950/50 border border-blue-500/50 rounded-2xl p-4">
+                        <h3 id="res-p1-name" class="text-xl font-black text-blue-300 border-b border-blue-500/30 pb-2 mb-3">اللاعب 1</h3>
+                        <ul class="space-y-1.5 text-sm">
+                            <li class="flex justify-between"><span>الإجابات الصحيحة:</span><span id="res-p1-correct" class="font-bold text-emerald-400">0</span></li>
+                            <li class="flex justify-between"><span>الإجابات الخاطئة:</span><span id="res-p1-wrong" class="font-bold text-rose-400">0</span></li>
+                            <li class="flex justify-between"><span>الصواريخ المطلقة:</span><span id="res-p1-missiles" class="font-bold text-amber-300">0</span></li>
+                            <li class="flex justify-between"><span>الإصابات المتلقاة:</span><span id="res-p1-hits" class="font-bold text-orange-400">0</span></li>
+                            <li class="flex justify-between"><span>المتانة المتبقية:</span><span id="res-p1-hp" class="font-bold text-white">100%</span></li>
+                        </ul>
+                    </div>
+
+                    <!-- بطاقة نتائج اللاعب الثاني -->
+                    <div id="res-card-p2" class="bg-red-950/50 border border-red-500/50 rounded-2xl p-4">
+                        <h3 id="res-p2-name" class="text-xl font-black text-red-300 border-b border-red-500/30 pb-2 mb-3">اللاعب 2</h3>
+                        <ul class="space-y-1.5 text-sm">
+                            <li class="flex justify-between"><span>الإجابات الصحيحة:</span><span id="res-p2-correct" class="font-bold text-emerald-400">0</span></li>
+                            <li class="flex justify-between"><span>الإجابات الخاطئة:</span><span id="res-p2-wrong" class="font-bold text-rose-400">0</span></li>
+                            <li class="flex justify-between"><span>الصواريخ المطلقة:</span><span id="res-p2-missiles" class="font-bold text-amber-300">0</span></li>
+                            <li class="flex justify-between"><span>الإصابات المتلقاة:</span><span id="res-p2-hits" class="font-bold text-orange-400">0</span></li>
+                            <li class="flex justify-between"><span>المتانة المتبقية:</span><span id="res-p2-hp" class="font-bold text-white">100%</span></li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap justify-center gap-4">
+                    <button id="btn-restart-same" class="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black py-3 px-8 rounded-2xl shadow-lg transition">
+                        🔄 إعادة المنافسة
+                    </button>
+                    <button id="btn-back-setup" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 px-8 rounded-2xl border border-slate-600 transition">
+                        🏠 شاشة البداية
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. لوحة تحكم المعلم (Teacher Dashboard Modal) -->
+        <div id="teacher-modal" class="hidden interactive fixed inset-0 z-40 flex items-center justify-center p-2 md:p-6 bg-slate-950/90 backdrop-blur-lg">
+            <div class="cockpit-glass w-full max-w-6xl h-[92vh] rounded-3xl flex flex-col overflow-hidden border border-slate-700">
+                <!-- رأس لوحة المعلم -->
+                <div class="p-4 bg-slate-900/90 border-b border-slate-700 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-xl md:text-2xl font-black text-amber-400">⚙️ لوحة تحكم المعلم وإدارة بنك الأسئلة</h2>
+                        <p class="text-xs text-slate-400">تخصيص إعدادات السباق، الصوت، البيئة، وإضافة/تعديل الأسئلة العلمية</p>
+                    </div>
+                    <button id="btn-close-teacher" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2.5 rounded-xl transition">
+                        ✔ حفظ وإغلاق
+                    </button>
+                </div>
+
+                <!-- محتوى لوحة المعلم -->
+                <div class="flex-1 overflow-y-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    
+                    <!-- العمود الأيمن: إعدادات الدرس والسباق والصوت (5 أعمدة) -->
+                    <div class="lg:col-span-5 space-y-4">
+                        <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/80 space-y-3">
+                            <h3 class="font-bold text-blue-300 border-b border-slate-700 pb-1.5">📚 بيانات المادة والدرس</h3>
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">اسم المادة:</label>
+                                <input type="text" id="cfg-subject" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">عنوان الدرس:</label>
+                                <input type="text" id="cfg-lesson" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">بيئة السباق ثلاثية الأبعاد:</label>
+                                <select id="cfg-env" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                                    <option value="day">سماء صافية وجزر بحرية (نهار)</option>
+                                    <option value="sunset">غروب ذهبي فوق الجبال</option>
+                                    <option value="night">مضمار ليلي مضيء بالنيون</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/80 space-y-3">
+                            <h3 class="font-bold text-amber-300 border-b border-slate-700 pb-1.5">⚖️ قواعد السباق والقتال</h3>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">متانة الطائرة (%):</label>
+                                    <input type="number" id="cfg-hp" min="25" max="500" step="25" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">ضرر الصاروخ (%):</label>
+                                    <input type="number" id="cfg-damage" min="5" max="100" step="5" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">زمن السؤال (ثانية):</label>
+                                    <input type="number" id="cfg-time" min="5" max="120" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">عدد الأسئلة بالجولة:</label>
+                                    <input type="number" id="cfg-max-q" min="1" max="50" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="block text-xs text-slate-300 mb-1">نقاط التقدم لكل إجابة صحيحة:</label>
+                                    <input type="number" id="cfg-points" min="1" max="100" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/80 space-y-2">
+                            <h3 class="font-bold text-emerald-300 border-b border-slate-700 pb-1.5">🔊 التحكم في مستويات الصوت</h3>
+                            <div>
+                                <div class="flex justify-between text-xs"><span>صوت المحركات والرياح:</span><span id="vol-engine-val">50%</span></div>
+                                <input type="range" id="vol-engine" min="0" max="100" value="50" class="w-full accent-blue-500">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs"><span>صوت الصواريخ والانفجارات:</span><span id="vol-sfx-val">80%</span></div>
+                                <input type="range" id="vol-sfx" min="0" max="100" value="80" class="w-full accent-amber-500">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs"><span>موسيقى الانتصار والتنبيهات:</span><span id="vol-music-val">70%</span></div>
+                                <input type="range" id="vol-music" min="0" max="100" value="70" class="w-full accent-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- العمود الأيسر: إضافة وتعديل الأسئلة (7 أعمدة) -->
+                    <div class="lg:col-span-7 space-y-4">
+                        <!-- نموذج إضافة / تعديل سؤال -->
+                        <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/80 space-y-3">
+                            <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+                                <h3 id="form-q-title" class="font-bold text-emerald-300">➕ إضافة سؤال جديد</h3>
+                                <button id="btn-reset-q-form" class="text-xs text-slate-400 hover:text-white underline">مسح الحقول</button>
+                            </div>
+                            <input type="hidden" id="edit-q-index" value="-1">
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">نوع السؤال:</label>
+                                    <select id="q-type-select" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                                        <option value="اختر الإجابة الصحيحة">اختر الإجابة الصحيحة</option>
+                                        <option value="صح أو خطأ">صح أو خطأ</option>
+                                        <option value="أكمل العبارة">أكمل العبارة</option>
+                                        <option value="علل">علل (اذكر السبب العلمي)</option>
+                                        <option value="ما المقصود بالمصطلح العلمي؟">ما المقصود بالمصطلح العلمي؟</option>
+                                        <option value="قارن">قارن</option>
+                                        <option value="ماذا يحدث عند؟">ماذا يحدث عند؟</option>
+                                        <option value="الاستنتاج والتوقع">أسئلة الاستنتاج والتوقع</option>
+                                        <option value="قراءة الرسوم البيانية والصور">قراءة الرسوم البيانية والصور</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">مستوى الصعوبة:</label>
+                                    <select id="q-diff-select" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                                        <option value="سهل">سهل</option>
+                                        <option value="متوسط" selected>متوسط</option>
+                                        <option value="صعب">صعب</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">نص السؤال:</label>
+                                <textarea id="q-text-input" rows="2" placeholder="اكتب السؤال العلمي هنا..." class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs text-slate-300 mb-1">رابط صورة أو رسم بياني (اختياري):</label>
+                                <input type="text" id="q-img-input" placeholder="https://..." class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-xs text-white text-left" dir="ltr">
+                            </div>
+
+                            <!-- الاختيارات -->
+                            <div id="options-inputs-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs text-slate-400">الاختيار 1:</label>
+                                    <input type="text" id="opt-0" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400">الاختيار 2:</label>
+                                    <input type="text" id="opt-1" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400">الاختيار 3 (اختياري):</label>
+                                    <input type="text" id="opt-2" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400">الاختيار 4 (اختياري):</label>
+                                    <input type="text" id="opt-3" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-emerald-300 mb-1">رقم الإجابة الصحيحة:</label>
+                                    <select id="q-correct-select" class="w-full bg-slate-800 border border-emerald-600 rounded-lg px-3 py-2 text-sm text-white">
+                                        <option value="0">الاختيار الأول (1)</option>
+                                        <option value="1">الاختيار الثاني (2)</option>
+                                        <option value="2">الاختيار الثالث (3)</option>
+                                        <option value="3">الاختيار الرابع (4)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-blue-300 mb-1">التفسير العلمي المختصر:</label>
+                                    <input type="text" id="q-exp-input" placeholder="يظهر عند الإجابة الخاطئة..." class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white">
+                                </div>
+                            </div>
+
+                            <button id="btn-save-question" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl transition">
+                                💾 حفظ السؤال في البنك
+                            </button>
+                        </div>
+
+                        <!-- قائمة الأسئلة الحالية -->
+                        <div class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/80">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold text-white">📋 بنك الأسئلة الحالي (<span id="bank-total-count">0</span>)</h3>
+                                <button id="btn-clear-all-q" class="text-xs bg-rose-900/60 hover:bg-rose-800 text-rose-200 px-3 py-1 rounded-lg border border-rose-700">
+                                    🗑️ مسح الكل (للبدء بدرس جديد)
+                                </button>
+                            </div>
+                            <div id="questions-list-container" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                <!-- يتم ملؤها ديناميكياً -->
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- المنطق البرمجي الكامل للعبة ومحرك 3D والصوت وبنك الأسئلة -->
+    <script>
+        /**
+         * ============================================================================
+         * 1. نظام الصوتيات المتكامل (Web Audio API Synthesizer)
+         * يولد جميع أصوات المحركات، الرياح، الصواريخ، الانفجارات، والتنبيهات بدون ملفات خارجية
+         * ============================================================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.volumes = {
+                    engine: 0.5,
+                    sfx: 0.8,
+                    music: 0.7
+                };
+                this.engineOsc1 = null;
+                this.engineOsc2 = null;
+                this.engineGain = null;
+                this.windGain = null;
+                this.isRunning = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            startEngines() {
+                this.init();
+                if (this.isRunning) return;
+                this.isRunning = true;
+
+                // صوت المحرك النفاث المستمر
+                this.engineOsc1 = this.ctx.createOscillator();
+                this.engineOsc2 = this.ctx.createOscillator();
+                const filter = this.ctx.createBiquadFilter();
+                this.engineGain = this.ctx.createGain();
+
+                this.engineOsc1.type = 'sawtooth';
+                this.engineOsc2.type = 'triangle';
+                this.engineOsc1.frequency.setValueAtTime(55, this.ctx.currentTime);
+                this.engineOsc2.frequency.setValueAtTime(110, this.ctx.currentTime);
+
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(220, this.ctx.currentTime);
+
+                this.engineGain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+                this.engineGain.gain.exponentialRampToValueAtTime(this.muted ? 0.0001 : 0.14 * this.volumes.engine, this.ctx.currentTime + 1.5);
+
+                this.engineOsc1.connect(filter);
+                this.engineOsc2.connect(filter);
+                filter.connect(this.engineGain);
+                this.engineGain.connect(this.ctx.destination);
+
+                this.engineOsc1.start();
+                this.engineOsc2.start();
+
+                // صوت الرياح والهواء (White Noise Filtered)
+                const bufferSize = this.ctx.sampleRate * 2;
+                const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                const whiteNoise = this.ctx.createBufferSource();
+                whiteNoise.buffer = noiseBuffer;
+                whiteNoise.loop = true;
+
+                const windFilter = this.ctx.createBiquadFilter();
+                windFilter.type = 'bandpass';
+                windFilter.frequency.setValueAtTime(450, this.ctx.currentTime);
+                windFilter.Q.setValueAtTime(1.5, this.ctx.currentTime);
+
+                this.windGain = this.ctx.createGain();
+                this.windGain.gain.setValueAtTime(this.muted ? 0 : 0.06 * this.volumes.engine, this.ctx.currentTime);
+
+                whiteNoise.connect(windFilter);
+                windFilter.connect(this.windGain);
+                this.windGain.connect(this.ctx.destination);
+                whiteNoise.start();
+            }
+
+            updateEnginePitch(leadDiff) {
+                if (!this.isRunning || !this.ctx) return;
+                const vol = this.muted ? 0 : 0.14 * this.volumes.engine;
+                const windV = this.muted ? 0 : 0.06 * this.volumes.engine;
+                this.engineGain.gain.setTargetAtTime(Math.max(0.0001, vol), this.ctx.currentTime, 0.1);
+                this.windGain.gain.setTargetAtTime(windV, this.ctx.currentTime, 0.1);
+
+                // تغيير تردد المحرك عند تقدم إحدى الطائرتين
+                const boost = Math.min(Math.abs(leadDiff) * 8, 35);
+                this.engineOsc1.frequency.setTargetAtTime(60 + boost, this.ctx.currentTime, 0.2);
+                this.engineOsc2.frequency.setTargetAtTime(120 + boost * 2, this.ctx.currentTime, 0.2);
+            }
+
+            stopEngines() {
+                if (this.engineGain && this.ctx) {
+                    this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+                }
+                if (this.windGain && this.ctx) {
+                    this.windGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+                }
+            }
+
+            playCountdown(isGo = false) {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(isGo ? 880 : 440, this.ctx.currentTime);
+                gain.gain.setValueAtTime(0.25 * this.volumes.music, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + (isGo ? 0.6 : 0.3));
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + (isGo ? 0.6 : 0.3));
+            }
+
+            playCorrect() {
+                if (this.muted) return;
+                this.init();
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.07);
+                    gain.gain.setValueAtTime(0.2 * this.volumes.music, this.ctx.currentTime + idx * 0.07);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.07 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + idx * 0.07);
+                    osc.stop(this.ctx.currentTime + idx * 0.07 + 0.25);
+                });
+            }
+
+            playWrong() {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(190, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(130, this.ctx.currentTime + 0.35);
+                gain.gain.setValueAtTime(0.2 * this.volumes.music, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.35);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.35);
+            }
+
+            playMissileLaunch() {
+                if (this.muted) return;
+                this.init();
+                // صوت فتح المنصة + اندفاع الصاروخ
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(950, this.ctx.currentTime + 0.4);
+                osc.frequency.exponentialRampToValueAtTime(200, this.ctx.currentTime + 1.4);
+
+                gain.gain.setValueAtTime(0.3 * this.volumes.sfx, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.4);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 1.4);
+            }
+
+            playExplosion() {
+                if (this.muted) return;
+                this.init();
+                // صوت انفجار قوي باستخدام الضوضاء المنخفضة التردد
+                const duration = 1.3;
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.35));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(420, this.ctx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(60, this.ctx.currentTime + duration);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.6 * this.volumes.sfx, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            playAlarm() {
+                if (this.muted) return;
+                this.init();
+                for (let i = 0; i < 3; i++) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(880, this.ctx.currentTime + i * 0.25);
+                    gain.gain.setValueAtTime(0.15 * this.volumes.sfx, this.ctx.currentTime + i * 0.25);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.25 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + i * 0.25);
+                    osc.stop(this.ctx.currentTime + i * 0.25 + 0.18);
+                }
+            }
+
+            playVictory() {
+                if (this.muted) return;
+                this.init();
+                const melody = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
+                const times = [0, 0.15, 0.3, 0.45, 0.7, 0.9];
+                melody.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + times[i]);
+                    gain.gain.setValueAtTime(0.25 * this.volumes.music, this.ctx.currentTime + times[i]);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + times[i] + 0.4);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + times[i]);
+                    osc.stop(this.ctx.currentTime + times[i] + 0.4);
+                });
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        /**
+         * ============================================================================
+         * 2. بنك الأسئلة العلمية (درس: تصنيف المحاليل - الصف السادس الابتدائي)
+         * ============================================================================
+         */
+        const DEFAULT_QUESTIONS = [
+            {
+                type: "ما المقصود بالمصطلح العلمي؟",
+                difficulty: "سهل",
+                text: "مخلوط سائل متجانس التركيب يتكون من مذيب ومذاب:",
+                options: ["المحلول", "المذيب فقط", "ورق دوار الشمس", "المركب الصلب"],
+                correct: 0,
+                explanation: "المحلول هو مخلوط سائل متجانس التركيب يتكون من مذيب (مثل الماء) ومذاب (مثل السكر).",
+                image: ""
+            },
+            {
+                type: "أكمل العبارة",
+                difficulty: "سهل",
+                text: "عند ذوبان السكر في الماء، يُسمى الماء ........ بينما يُسمى السكر ........",
+                options: ["مذيباً - مذاباً", "مذاباً - مذيباً", "محلولاً - راسباً", "حمضاً - قلوياً"],
+                correct: 0,
+                explanation: "السائل الذي يُذيب المادة يُسمى مذيباً، والمادة التي تذوب في السائل تُسمى مذاباً.",
+                image: ""
+            },
+            {
+                type: "اختر الإجابة الصحيحة",
+                difficulty: "سهل",
+                text: "المحاليل الحمضية تحول لون ورقة دوار الشمس الزرقاء إلى اللون:",
+                options: ["الأحمر", "الأزرق", "الأخضر", "الأصفر"],
+                correct: 0,
+                explanation: "المحاليل الحمضية تحمر ورقة دوار الشمس الزرقاء ولا تغير لون الورقة الحمراء.",
+                image: ""
+            },
+            {
+                type: "اختر الإجابة الصحيحة",
+                difficulty: "سهل",
+                text: "المحاليل القلوية (القاعدية) تحول لون ورقة دوار الشمس الحمراء إلى اللون:",
+                options: ["الأزرق", "الأحمر", "البرتقالي", "عديم اللون"],
+                correct: 0,
+                explanation: "المحاليل القلوية تزرق ورقة دوار الشمس الحمراء ولا تؤثر في الورقة الزرقاء.",
+                image: ""
+            },
+            {
+                type: "اختر الإجابة الصحيحة",
+                difficulty: "سهل",
+                text: "أي من المحاليل التالية يُعد من المحاليل الحمضية؟",
+                options: ["عصير الليمون والخل", "ماء الجير ومحلول الصابون", "الماء المالح والماء المقطر", "محلول الأمونيا وصودا الخبز"],
+                correct: 0,
+                explanation: "عصير الليمون والخل وحمض الهيدروكلوريك المخفف والماء المكربن كلها محاليل حمضية.",
+                image: ""
+            },
+            {
+                type: "اختر الإجابة الصحيحة",
+                difficulty: "سهل",
+                text: "أي من المحاليل التالية يُعد من المحاليل القلوية؟",
+                options: ["ماء الجير ومحلول الصابون", "عصير الليمون والخل", "الماء السكري والماء المقطر", "الماء الغازي وحمض الهيدروكلوريك"],
+                correct: 0,
+                explanation: "ماء الجير (هيدروكسيد الكالسيوم) ومحلول الصابون ومحلول الأمونيا وصودا الخبز محاليل قلوية.",
+                image: ""
+            },
+            {
+                type: "صح أو خطأ",
+                difficulty: "سهل",
+                text: "يغير الماء المقطر والماء المالح لون ورقة دوار الشمس الزرقاء إلى الأحمر.",
+                options: ["خطأ (محاليل متعادلة لا تغير اللون)", "صح"],
+                correct: 0,
+                explanation: "الماء المقطر والماء المالح والماء السكري محاليل متعادلة لا تؤثر في لون ورقتي دوار الشمس.",
+                image: ""
+            },
+            {
+                type: "صح أو خطأ",
+                difficulty: "سهل",
+                text: "الماء المكربن (الماء الغازي) يحتوي على غاز ثاني أكسيد الكربون المذاب مما يجعله ذا خواص حمضية.",
+                options: ["صح", "خطأ"],
+                correct: 0,
+                explanation: "ذوبان غاز ثاني أكسيد الكربون في الماء يكسبه خواص حمضية تحمر ورقة دوار الشمس الزرقاء.",
+                image: ""
+            },
+            {
+                type: "علل",
+                difficulty: "متوسط",
+                text: "علل: لا يتغير لون ورقتي دوار الشمس الحمراء أو الزرقاء عند وضعهما في الماء السكري.",
+                options: [
+                    "لأن الماء السكري محلول متعادل لا يؤثر في ورقتي دوار الشمس",
+                    "لأن الماء السكري محلول حمضي قوي",
+                    "لأن الماء السكري محلول قلوي مخفف",
+                    "لأن السكر لا يذوب في الماء"
+                ],
+                correct: 0,
+                explanation: "المحاليل المتعادلة مثل الماء السكري والملحي والمقطر لا تغير لون أي من ورقتي دوار الشمس.",
+                image: ""
+            },
+            {
+                type: "ماذا يحدث عند؟",
+                difficulty: "متوسط",
+                text: "ماذا يحدث عند وضع قطرات من محلول صودا الخبز (بيكربونات الصوديوم) على ورقة دوار الشمس الحمراء؟",
+                options: [
+                    "يتحول لونها إلى الأزرق لأن محلول صودا الخبز قلوي",
+                    "يتحول لونها إلى الأصفر",
+                    "تظل حمراء كما هي دون أي تغير",
+                    "تتحول إلى اللون الأخضر"
+                ],
+                correct: 0,
+                explanation: "محلول صودا الخبز ومحلول الأمونيا المخفف من المحاليل القلوية التي تزرق ورقة دوار الشمس الحمراء.",
+                image: ""
+            },
+            {
+                type: "ماذا يحدث عند؟",
+                difficulty: "متوسط",
+                text: "ماذا يحدث عند إضافة قطرات من حمض الهيدروكلوريك المخفف إلى ورقة دوار الشمس الزرقاء؟",
+                options: [
+                    "يتحول لونها إلى الأحمر",
+                    "تزداد زرقتها",
+                    "لا يتغير لونها مطلقاً",
+                    "تتحول إلى اللون البنفسجي"
+                ],
+                correct: 0,
+                explanation: "حمض الهيدروكلوريك المخفف محلول حمضي يحول ورقة دوار الشمس الزرقاء إلى اللون الأحمر.",
+                image: ""
+            },
+            {
+                type: "ما المقصود بالمصطلح العلمي؟",
+                difficulty: "متوسط",
+                text: "أشرطة ورقية خاصة تُستخدم للكشف عن نوع المحلول (حمضي، قلوي، متعادل) من خلال تغير لونها:",
+                options: ["ورق دوار (عباد) الشمس", "ورق الترشيح", "الساق الزجاجية", "المحلول المتعادل"],
+                correct: 0,
+                explanation: "ورق دوار الشمس هو الكاشف الذي يميز بين المحاليل الحمضية والقلوية والمتعادلة.",
+                image: ""
+            },
+            {
+                type: "قارن",
+                difficulty: "متوسط",
+                text: "كيف تميز عملياً بين (الخل) و(محلول الأمونيا المخفف) باستخدام ورق دوار الشمس؟",
+                options: [
+                    "الخل يحمر الورقة الزرقاء، بينما محلول الأمونيا يزرق الورقة الحمراء",
+                    "الخل يزرق الورقة الحمراء، بينما محلول الأمونيا يحمر الزرقاء",
+                    "كلاهما لا يغير لون ورقتي دوار الشمس",
+                    "كلاهما يحول الورقة الحمراء إلى اللون الأزرق"
+                ],
+                correct: 0,
+                explanation: "الخل محلول حمضي (يحمر الأزرق)، ومحلول الأمونيا قلوي (يزرق الأحمر).",
+                image: ""
+            },
+            {
+                type: "الاستنتاج والتوقع",
+                difficulty: "صعب",
+                text: "أثناء النشاط العملي، ماذا يحدث إذا استخدم الطالب نفس الساق الزجاجية لاختبار محلول قلوي بعد اختبار حمض دون غسلها؟",
+                options: [
+                    "تختلط قطرات الحمض بالقلوي وتفسد دقة الملاحظة وتغير اللون",
+                    "تزداد سرعة التفاعل وتصبح النتيجة أدق",
+                    "يتحول المحلول القلوي إلى ماء مقطر",
+                    "يتغير لون الساق الزجاجية إلى الأزرق"
+                ],
+                correct: 0,
+                explanation: "من تنبيهات السلامة ودقة التجربة غسل الساق الزجاجية بالماء وتنظيفها جيداً عند تغيير المحلول.",
+                image: ""
+            },
+            {
+                type: "الاستنتاج والتوقع",
+                difficulty: "صعب",
+                text: "لديك ثلاثة أكواب بها سوائل شفافة عديمة اللون: (ماء مقطر، خل، ماء جير). وضعنا ورقة دوار شمس حمراء في الكوب (س) فلم يتغير لونها، ووضعنا زرقاء فلم يتغير لونها. السائل (س) هو:",
+                options: ["الماء المقطر", "الخل", "ماء الجير", "حمض الهيدروكلوريك"],
+                correct: 0,
+                explanation: "عدم تغير لون الورقتين الحمراء والزرقاء يدل على أن المحلول متعادل وهو الماء المقطر.",
+                image: ""
+            },
+            {
+                type: "قراءة الرسوم البيانية والصور",
+                difficulty: "متوسط",
+                text: "في تجربة الكشف عن المحاليل، لماذا نستخدم الملقط عند مسك أشرطة دوار الشمس وارتداء نظارات السلامة؟",
+                options: [
+                    "لحماية اليدين والعينين من ملامسة المحاليل الحمضية والقلوية ومنع تلوث الأشرطة",
+                    "لتسريع ذوبان السكر في الكأس الزجاجية",
+                    "لتحويل المحلول الحمضي إلى محلول متعادل",
+                    "لزيادة تركيز غاز ثاني أكسيد الكربون"
+                ],
+                correct: 0,
+                explanation: "الملقط ونظارات السلامة والتهوية الجيدة ضرورية لحماية الطالب وضمان عدم تلوث ورق دوار الشمس.",
+                image: ""
+            }
+        ];
+
+        // حالة الإعدادات وبنك الأسئلة (مع الحفظ في localStorage)
+        let gameConfig = {
+            subject: "العلوم (الصف السادس الابتدائي)",
+            lesson: "تصنيف المحاليل",
+            env: "day",
+            maxHp: 100,
+            missileDamage: 25,
+            questionTime: 20,
+            maxQuestions: 8,
+            stepPoints: 10
+        };
+
+        let questionBank = [];
+
+        function loadSavedData() {
+            try {
+                const savedCfg = localStorage.getItem('kar_config_solutions_v1');
+                const savedQ = localStorage.getItem('kar_questions_solutions_v1');
+                if (savedCfg) gameConfig = { ...gameConfig, ...JSON.parse(savedCfg) };
+                if (savedQ) {
+                    questionBank = JSON.parse(savedQ);
+                } else {
+                    questionBank = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+                }
+            } catch (e) {
+                questionBank = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+            }
+            updateSetupLabels();
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem('kar_config_solutions_v1', JSON.stringify(gameConfig));
+                localStorage.setItem('kar_questions_solutions_v1', JSON.stringify(questionBank));
+            } catch (e) {
+                console.warn("تعذر الحفظ المحلي:", e);
+            }
+            updateSetupLabels();
+        }
+
+        function updateSetupLabels() {
+            const subtitleEl = document.getElementById('lesson-subtitle');
+            const badgeEl = document.getElementById('q-count-badge');
+            if (subtitleEl) subtitleEl.textContent = `المادة: ${gameConfig.subject} | الدرس: ${gameConfig.lesson}`;
+            if (badgeEl) badgeEl.textContent = questionBank.length;
+        }
+
+        /**
+         * ============================================================================
+         * 3. محرك الرسوميات ثلاثي الأبعاد (Three.js 3D Engine)
+         * بناء السماء، السحب، الجزر، المضمار الضوئي، الطائرتين المقاتلتين، الصاروخ، والانفجار
+         * ============================================================================
+         */
+        let scene, camera, renderer;
+        let plane1Group, plane2Group;
+        let propeller1, propeller2;
+        let p1SmokeParticles = [], p2SmokeParticles = [];
+        let clouds = [], trackRings = [], islands = [];
+        let seaMesh, sunLight, ambientLight;
+
+        // كائنات الصاروخ والانفجار
+        let activeMissile = null;
+        let explosionParticles = [];
+        let shockwaveMesh = null;
+
+        // حالة الكاميرا السينمائية
+        let cameraMode = 'intro'; // 'intro', 'race', 'missile', 'crash', 'victory'
+        let introProgress = 0;
+
+        function init3D() {
+            const canvas = document.getElementById('game-canvas');
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 35, 65);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // الإضاءة
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            sunLight = new THREE.DirectionalLight(0xfff5e4, 1.1);
+            sunLight.position.set(100, 200, 100);
+            scene.add(sunLight);
+
+            buildEnvironment();
+            plane1Group = createFighterJet(0x2563eb, 0x93c5fd, 1);
+            plane2Group = createFighterJet(0xdc2626, 0xfca5a5, 2);
+
+            plane1Group.position.set(-7, 15, 0);
+            plane2Group.position.set(7, 15, 0);
+
+            scene.add(plane1Group);
+            scene.add(plane2Group);
+
+            applyEnvironmentTheme(gameConfig.env);
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function buildEnvironment() {
+            // البحر الواسع أسفل الطائرات
+            const seaGeo = new THREE.PlaneGeometry(3000, 3000, 32, 32);
+            const seaMat = new THREE.MeshPhongMaterial({
+                color: 0x0284c7,
+                shininess: 80,
+                flatShading: true
+            });
+            seaMesh = new THREE.Mesh(seaGeo, seaMat);
+            seaMesh.rotation.x = -Math.PI / 2;
+            seaMesh.position.y = -60;
+            scene.add(seaMesh);
+
+            // جزر وجبال ثلاثية الأبعاد
+            for (let i = 0; i < 28; i++) {
+                const islandGroup = new THREE.Group();
+                const radius = 15 + Math.random() * 25;
+                const sandGeo = new THREE.CylinderGeometry(radius * 0.8, radius, 4, 12);
+                const sandMat = new THREE.MeshLambertMaterial({ color: 0xfde047 });
+                const sand = new THREE.Mesh(sandGeo, sandMat);
+                islandGroup.add(sand);
+
+                const mountainHeight = 15 + Math.random() * 45;
+                const mtnGeo = new THREE.ConeGeometry(radius * 0.7, mountainHeight, 8);
+                const mtnMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+                const mtn = new THREE.Mesh(mtnGeo, mtnMat);
+                mtn.position.y = mountainHeight / 2 + 1;
+                islandGroup.add(mtn);
+
+                // قمة ثلجية للجبال العالية
+                if (mountainHeight > 40) {
+                    const snowGeo = new THREE.ConeGeometry(radius * 0.25, mountainHeight * 0.35, 8);
+                    const snowMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                    const snow = new THREE.Mesh(snowGeo, snowMat);
+                    snow.position.y = mountainHeight * 0.82;
+                    islandGroup.add(snow);
+                }
+
+                const side = (Math.random() > 0.5 ? 1 : -1) * (45 + Math.random() * 220);
+                islandGroup.position.set(side, -58, -i * 65 + 100);
+                scene.add(islandGroup);
+                islands.push(islandGroup);
+            }
+
+            // سحب ثلاثية الأبعاد متحركة
+            const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+            for (let i = 0; i < 45; i++) {
+                const cloudGroup = new THREE.Group();
+                const puffs = 3 + Math.floor(Math.random() * 4);
+                for (let p = 0; p < puffs; p++) {
+                    const geo = new THREE.DodecahedronGeometry(4 + Math.random() * 5, 1);
+                    const mesh = new THREE.Mesh(geo, cloudMat);
+                    mesh.position.set((p - 1.5) * 4, Math.random() * 2, Math.random() * 3);
+                    cloudGroup.add(mesh);
+                }
+                cloudGroup.position.set(
+                    (Math.random() - 0.5) * 320,
+                    5 + Math.random() * 45,
+                    -Math.random() * 900 + 100
+                );
+                scene.add(cloudGroup);
+                clouds.push(cloudGroup);
+            }
+
+            // حلقات وعلامات مضمار السباق الجوي المضيئة
+            for (let i = 0; i < 20; i++) {
+                const ringGeo = new THREE.TorusGeometry(24, 0.45, 8, 36);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: i % 2 === 0 ? 0x38bdf8 : 0xfbbf24,
+                    transparent: true,
+                    opacity: 0.55
+                });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                ring.position.set(0, 15, -i * 90);
+                scene.add(ring);
+                trackRings.push(ring);
+            }
+        }
+
+        function applyEnvironmentTheme(env) {
+            if (!scene) return;
+            if (env === 'sunset') {
+                scene.background = new THREE.Color(0xf97316);
+                scene.fog = new THREE.FogExp2(0xfb923c, 0.0022);
+                sunLight.color.setHex(0xffedd5);
+                seaMesh.material.color.setHex(0x0369a1);
+            } else if (env === 'night') {
+                scene.background = new THREE.Color(0x090d16);
+                scene.fog = new THREE.FogExp2(0x0f172a, 0.0025);
+                sunLight.color.setHex(0x93c5fd);
+                seaMesh.material.color.setHex(0x082f49);
+            } else {
+                // النهار الصافي
+                scene.background = new THREE.Color(0x38bdf8);
+                scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0018);
+                sunLight.color.setHex(0xfffbeb);
+                seaMesh.material.color.setHex(0x0284c7);
+            }
+        }
+
+        /**
+         * بناء طائرة مقاتلة ثلاثية الأبعاد مفصلة مع قمرة قيادة شفافة وطيار واضح ومنصة إطلاق صواريخ
+         */
+        function createFighterJet(primaryHex, accentHex, playerNum) {
+            const jet = new THREE.Group();
+
+            const bodyMat = new THREE.MeshPhongMaterial({ color: primaryHex, shininess: 90 });
+            const accentMat = new THREE.MeshPhongMaterial({ color: accentHex, shininess: 60 });
+            const darkMat = new THREE.MeshPhongMaterial({ color: 0x1e293b });
+
+            // جسم الطائرة الرئيسي (Fuselage)
+            const fuselageGeo = new THREE.CylinderGeometry(0.9, 1.3, 10, 16);
+            fuselageGeo.rotateX(Math.PI / 2);
+            const fuselage = new THREE.Mesh(fuselageGeo, bodyMat);
+            jet.add(fuselage);
+
+            // مقدمة الطائرة المدببة (Nose Cone)
+            const noseGeo = new THREE.ConeGeometry(0.9, 3.2, 16);
+            noseGeo.rotateX(-Math.PI / 2);
+            const nose = new THREE.Mesh(noseGeo, accentMat);
+            nose.position.z = -6.6;
+            jet.add(nose);
+
+            // الأجنحة الرئيسية (Delta Wings)
+            const wingGeo = new THREE.BoxGeometry(11, 0.2, 3.2);
+            const wings = new THREE.Mesh(wingGeo, bodyMat);
+            wings.position.set(0, 0, 0.5);
+            jet.add(wings);
+
+            // أطراف الأجنحة ومنصات الصواريخ
+            const podGeo = new THREE.CylinderGeometry(0.25, 0.25, 2.5, 8);
+            podGeo.rotateX(Math.PI / 2);
+            const leftPod = new THREE.Mesh(podGeo, darkMat);
+            leftPod.position.set(-5.3, -0.2, 0.2);
+            const rightPod = new THREE.Mesh(podGeo, darkMat);
+            rightPod.position.set(5.3, -0.2, 0.2);
+            jet.add(leftPod, rightPod);
+
+            // الذيل الرأسي والأفقي
+            const vTailGeo = new THREE.BoxGeometry(0.2, 2.4, 2);
+            const vTail = new THREE.Mesh(vTailGeo, accentMat);
+            vTail.position.set(0, 1.2, 4);
+            jet.add(vTail);
+
+            const hTailGeo = new THREE.BoxGeometry(4.5, 0.18, 1.5);
+            const hTail = new THREE.Mesh(hTailGeo, bodyMat);
+            hTail.position.set(0, 0.2, 4.2);
+            jet.add(hTail);
+
+            // قمرة القيادة الشفافة (Canopy) + الطيار بداخلها
+            const canopyGeo = new THREE.SphereGeometry(0.85, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+            canopyGeo.scale(0.85, 0.9, 2.2);
+            const canopyMat = new THREE.MeshPhongMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.48,
+                shininess: 120
+            });
+            const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+            canopy.position.set(0, 0.85, -1.5);
+            jet.add(canopy);
+
+            // مجسم الطيار داخل القمرة
+            const pilotGroup = new THREE.Group();
+            const helmetGeo = new THREE.SphereGeometry(0.38, 12, 12);
+            const helmetMat = new THREE.MeshPhongMaterial({ color: 0xfacc15 });
+            const helmet = new THREE.Mesh(helmetGeo, helmetMat);
+            helmet.position.y = 1.25;
+
+            const visorGeo = new THREE.SphereGeometry(0.32, 12, 12);
+            const visorMat = new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 100 });
+            const visor = new THREE.Mesh(visorGeo, visorMat);
+            visor.position.set(0, 1.25, -0.15);
+
+            const torsoGeo = new THREE.CylinderGeometry(0.35, 0.42, 0.6, 10);
+            const torsoMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+            const torso = new THREE.Mesh(torsoGeo, torsoMat);
+            torso.position.y = 0.85;
+
+            pilotGroup.add(helmet, visor, torso);
+            pilotGroup.position.set(0, 0.1, -1.5);
+            jet.add(pilotGroup);
+
+            // فوهة المحرك النفاث الخلفية مع لهب متوهج
+            const nozzleGeo = new THREE.CylinderGeometry(0.8, 0.65, 1, 12);
+            nozzleGeo.rotateX(Math.PI / 2);
+            const nozzle = new THREE.Mesh(nozzleGeo, darkMat);
+            nozzle.position.z = 5.2;
+            jet.add(nozzle);
+
+            const flameGeo = new THREE.ConeGeometry(0.6, 2.8, 12);
+            flameGeo.rotateX(Math.PI / 2);
+            const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+            const flame = new THREE.Mesh(flameGeo, flameMat);
+            flame.position.z = 6.8;
+            jet.add(flame);
+
+            if (playerNum === 1) propeller1 = flame;
+            else propeller2 = flame;
+
+            return jet;
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * ============================================================================
+         * 4. حالة اللعبة ومنطق السباق المستمر والأسئلة والصواريخ
+         * ============================================================================
+         */
+        let gameState = {
+            phase: 'setup', // 'setup', 'countdown', 'racing', 'tiebreaker', 'ended'
+            p1: {
+                name: '',
+                hp: 100,
+                correct: 0,
+                wrong: 0,
+                qIndex: 0,
+                questions: [], // قائمة أسئلة مستقلة تماماً للاعب الأول
+                timer: 20,
+                locked: false,
+                missilesFired: 0,
+                hitsTaken: 0,
+                missileCooldown: 0,
+                shakeTime: 0
+            },
+            p2: {
+                name: '',
+                hp: 100,
+                correct: 0,
+                wrong: 0,
+                qIndex: 0,
+                questions: [], // قائمة أسئلة مستقلة تماماً للاعب الثاني
+                timer: 20,
+                locked: false,
+                missilesFired: 0,
+                hitsTaken: 0,
+                missileCooldown: 0,
+                shakeTime: 0
+            },
+            questionsPerPlayer: 6,
+            isTieBreaker: false,
+            tieBreakerQ1: null,
+            tieBreakerQ2: null,
+            timerInterval: null,
+            crashingPlayer: 0 // 0 = none, 1 = p1 crashing, 2 = p2 crashing
+        };
+
+        // خلط المصفوفة عشوائياً (Fisher-Yates Shuffle)
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        // خلط ترتيب اختيارات السؤال الواحد مع الحفاظ على الإجابة الصحيحة لمنع الغش البصري
+        function cloneAndShuffleQuestion(q) {
+            const validOptions = q.options
+                .map((text, idx) => ({ text, isCorrect: idx === q.correct }))
+                .filter(item => item.text && item.text.trim() !== "");
+            const shuffledOpts = shuffleArray(validOptions);
+            const newCorrectIdx = shuffledOpts.findIndex(item => item.isCorrect);
+            return {
+                ...q,
+                options: shuffledOpts.map(item => item.text),
+                correct: newCorrectIdx >= 0 ? newCorrectIdx : 0
+            };
+        }
+
+        /**
+         * توزيع أسئلة مختلفة تماماً بين اللاعبين مع تكافؤ مستوى الصعوبة
+         * لضمان عدم الغش بين الطالبين وتحقيق العدالة التعليمية
+         */
+        function prepareRoundQuestions() {
+            // تجميع الأسئلة حسب الصعوبة وخلط كل مجموعة
+            const easyPool = shuffleArray(questionBank.filter(q => q.difficulty === 'سهل'));
+            const medPool = shuffleArray(questionBank.filter(q => q.difficulty === 'متوسط'));
+            const hardPool = shuffleArray(questionBank.filter(q => q.difficulty === 'صعب'));
+            const otherPool = shuffleArray(questionBank.filter(q => !['سهل', 'متوسط', 'صعب'].includes(q.difficulty)));
+
+            const p1Raw = [];
+            const p2Raw = [];
+
+            // توزيع متكافئ من كل مستوى صعوبة بحيث يحصل كل لاعب على أسئلة مختلفة
+            [easyPool, medPool, hardPool, otherPool].forEach(pool => {
+                while (pool.length >= 2) {
+                    p1Raw.push(pool.pop());
+                    p2Raw.push(pool.pop());
+                }
+                // إذا تبقى سؤال فردي واحد في المستوى، نحتفظ به لاحقاً أو نضعه في الفائض
+                if (pool.length === 1) {
+                    otherPool.push(pool.pop());
+                }
+            });
+
+            // تحديد عدد الأسئلة لكل لاعب بما لا يتجاوز نصف البنك المتاح لضمان عدم التشابه
+            const maxDistinctPerPlayer = Math.floor(questionBank.length / 2);
+            let targetCount = Math.min(gameConfig.maxQuestions, maxDistinctPerPlayer > 0 ? maxDistinctPerPlayer : 1);
+
+            // في حالة كان البنك يحتوي على سؤال واحد فقط
+            if (questionBank.length === 1) {
+                gameState.p1.questions = [cloneAndShuffleQuestion(questionBank[0])];
+                gameState.p2.questions = [cloneAndShuffleQuestion(questionBank[0])];
+                gameState.questionsPerPlayer = 1;
+                return;
+            }
+
+            // خلط ترتيب الأسئلة واختياراتها لكل لاعب بشكل مستقل
+            gameState.p1.questions = shuffleArray(p1Raw).slice(0, targetCount).map(cloneAndShuffleQuestion);
+            gameState.p2.questions = shuffleArray(p2Raw).slice(0, targetCount).map(cloneAndShuffleQuestion);
+            gameState.questionsPerPlayer = gameState.p1.questions.length;
+        }
+
+        // بدء المنافسة من شاشة الإعداد
+        document.getElementById('btn-start-race').addEventListener('click', () => {
+            const p1Name = document.getElementById('input-p1-name').value.trim();
+            const p2Name = document.getElementById('input-p2-name').value.trim();
+            const errBox = document.getElementById('setup-error');
+
+            if (!p1Name || !p2Name) {
+                errBox.textContent = "⚠️ يرجى إدخال اسمي الطالبين قبل بدء المنافسة!";
+                errBox.classList.remove('hidden');
+                return;
+            }
+            if (questionBank.length < 2) {
+                errBox.textContent = "⚠️ يجب وجود سؤالين على الأقل في البنك ليحصل كل لاعب على أسئلة مختلفة!";
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            errBox.classList.add('hidden');
+            startNewMatch(p1Name, p2Name);
+        });
+
+        function startNewMatch(p1Name, p2Name) {
+            sound.init();
+
+            gameState.phase = 'countdown';
+            gameState.isTieBreaker = false;
+            gameState.crashingPlayer = 0;
+
+            gameState.p1 = {
+                name: p1Name,
+                hp: gameConfig.maxHp,
+                correct: 0,
+                wrong: 0,
+                qIndex: 0,
+                questions: [],
+                timer: gameConfig.questionTime,
+                locked: false,
+                missilesFired: 0,
+                hitsTaken: 0,
+                missileCooldown: 0,
+                shakeTime: 0
+            };
+
+            gameState.p2 = {
+                name: p2Name,
+                hp: gameConfig.maxHp,
+                correct: 0,
+                wrong: 0,
+                qIndex: 0,
+                questions: [],
+                timer: gameConfig.questionTime,
+                locked: false,
+                missilesFired: 0,
+                hitsTaken: 0,
+                missileCooldown: 0,
+                shakeTime: 0
+            };
+
+            prepareRoundQuestions();
+
+            // تحديث الأسماء في جميع أنحاء الواجهة
+            document.getElementById('p1-tag-name').textContent = p1Name;
+            document.getElementById('p2-tag-name').textContent = p2Name;
+            document.getElementById('hud-p1-name').textContent = p1Name;
+            document.getElementById('hud-p2-name').textContent = p2Name;
+            document.getElementById('cockpit-p1-title').textContent = `قمرة: ${p1Name}`;
+            document.getElementById('cockpit-p2-title').textContent = `قمرة: ${p2Name}`;
+
+            // إعادة ضبط مواقع الطائرات
+            plane1Group.position.set(-7, 15, 0);
+            plane1Group.rotation.set(0, 0, 0);
+            plane2Group.position.set(7, 15, 0);
+            plane2Group.rotation.set(0, 0, 0);
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('race-hud').classList.add('hidden');
+            document.getElementById('p1-floating-tag').classList.remove('hidden');
+            document.getElementById('p2-floating-tag').classList.remove('hidden');
+
+            // بدء المشهد الافتتاحي والعد التنازلي
+            cameraMode = 'intro';
+            introProgress = 0;
+            runCountdown();
+        }
+
+        function runCountdown() {
+            const overlay = document.getElementById('countdown-overlay');
+            const numEl = document.getElementById('countdown-number');
+            const playersEl = document.getElementById('countdown-players');
+
+            playersEl.textContent = `${gameState.p1.name} 🔵  ضد  🔴 ${gameState.p2.name}`;
+            overlay.classList.remove('hidden');
+
+            let count = 3;
+            numEl.textContent = count;
+            sound.playCountdown(false);
+            sound.startEngines();
+
+            const cdInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    numEl.textContent = count;
+                    sound.playCountdown(false);
+                } else if (count === 0) {
+                    numEl.textContent = "انطلاق!";
+                    numEl.classList.add('text-emerald-400');
+                    sound.playCountdown(true);
+                } else {
+                    clearInterval(cdInterval);
+                    overlay.classList.add('hidden');
+                    numEl.classList.remove('text-emerald-400');
+                    beginActiveRace();
+                }
+            }, 950);
+        }
+
+        function beginActiveRace() {
+            gameState.phase = 'racing';
+            cameraMode = 'race';
+            document.getElementById('race-hud').classList.remove('hidden');
+            document.getElementById('race-hud').classList.add('flex');
+
+            updateHUD();
+            renderPlayerQuestion(1);
+            renderPlayerQuestion(2);
+
+            if (gameState.timerInterval) clearInterval(gameState.timerInterval);
+            gameState.timerInterval = setInterval(gameTickSecond, 1000);
+        }
+
+        // مؤقت الثواني للأسئلة وفترة انتظار الصواريخ
+        function gameTickSecond() {
+            if (gameState.phase !== 'racing' && gameState.phase !== 'tiebreaker') return;
+
+            [1, 2].forEach(pNum => {
+                const p = pNum === 1 ? gameState.p1 : gameState.p2;
+                if (p.missileCooldown > 0) {
+                    p.missileCooldown--;
+                    updateMissileButtons();
+                }
+
+                if (!p.locked && p.qIndex < p.questions.length) {
+                    p.timer--;
+                    document.getElementById(`p${pNum}-timer`).textContent = `${p.timer}s`;
+                    if (p.timer <= 0) {
+                        // انتهاء وقت السؤال يحتسب كعدم إجابة وينتقل للتالي
+                        handleAnswer(pNum, -1, true);
+                    }
+                }
+            });
+        }
+
+        /**
+         * عرض السؤال داخل قمرة قيادة كل لاعب بشكل مستقل (أسئلة مختلفة تماماً لكل لاعب)
+         */
+        function renderPlayerQuestion(pNum) {
+            const p = pNum === 1 ? gameState.p1 : gameState.p2;
+            const totalQ = p.questions.length;
+
+            // التحقق من انتهاء أسئلة هذا اللاعب
+            if (!gameState.isTieBreaker && p.qIndex >= totalQ) {
+                document.getElementById(`p${pNum}-question-text`).textContent = "✅ أنهيت جميع أسئلتك الخاصة! بانتظار منافسك لخط النهاية...";
+                document.getElementById(`p${pNum}-options-area`).innerHTML = "";
+                document.getElementById(`p${pNum}-question-img`).classList.add('hidden');
+                document.getElementById(`p${pNum}-feedback`).classList.add('hidden');
+                checkRaceCompletion();
+                return;
+            }
+
+            const q = gameState.isTieBreaker
+                ? (pNum === 1 ? gameState.tieBreakerQ1 : gameState.tieBreakerQ2)
+                : p.questions[p.qIndex];
+            p.locked = false;
+            p.timer = gameConfig.questionTime;
+
+            document.getElementById(`p${pNum}-q-type`).textContent = `${q.type} • ${q.difficulty || 'متوسط'}`;
+            document.getElementById(`p${pNum}-q-num`).textContent = gameState.isTieBreaker ? "فاصل!" : `${p.qIndex + 1}/${totalQ}`;
+            document.getElementById(`p${pNum}-timer`).textContent = `${p.timer}s`;
+            document.getElementById(`p${pNum}-question-text`).textContent = q.text;
+            document.getElementById(`p${pNum}-feedback`).classList.add('hidden');
+
+            const imgEl = document.getElementById(`p${pNum}-question-img`);
+            if (q.image && q.image.trim() !== "") {
+                imgEl.src = q.image;
+                imgEl.classList.remove('hidden');
+                imgEl.onerror = () => imgEl.classList.add('hidden');
+            } else {
+                imgEl.classList.add('hidden');
+            }
+
+            const optionsArea = document.getElementById(`p${pNum}-options-area`);
+            optionsArea.innerHTML = "";
+
+            q.options.forEach((optText, idx) => {
+                if (!optText || optText.trim() === "") return;
+                const btn = document.createElement('button');
+                btn.className = `text-right bg-slate-800/90 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-2 text-xs md:text-sm font-bold text-white transition flex items-center gap-2`;
+                btn.innerHTML = `<span class="w-5 h-5 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center text-xs shrink-0">${idx + 1}</span><span>${optText}</span>`;
+                btn.addEventListener('click', () => handleAnswer(pNum, idx, false));
+                optionsArea.appendChild(btn);
+            });
+        }
+
+        /**
+         * معالجة إجابة الطالب (صحيحة أو خاطئة) مع استمرار حركة الطائرات
+         */
+        function handleAnswer(pNum, selectedIdx, isTimeout) {
+            const p = pNum === 1 ? gameState.p1 : gameState.p2;
+            if (p.locked) return;
+            p.locked = true;
+
+            const q = gameState.isTieBreaker
+                ? (pNum === 1 ? gameState.tieBreakerQ1 : gameState.tieBreakerQ2)
+                : p.questions[p.qIndex];
+            const isCorrect = (!isTimeout && selectedIdx === q.correct);
+            const cockpitEl = document.getElementById(`cockpit-p${pNum}`);
+            const feedbackEl = document.getElementById(`p${pNum}-feedback`);
+
+            // تعطيل الأزرار
+            const buttons = document.getElementById(`p${pNum}-options-area`).querySelectorAll('button');
+            buttons.forEach((b, i) => {
+                b.disabled = true;
+                if (i === q.correct) {
+                    b.classList.remove('bg-slate-800/90', 'border-slate-600');
+                    b.classList.add('bg-emerald-600/80', 'border-emerald-300');
+                } else if (i === selectedIdx && !isCorrect) {
+                    b.classList.remove('bg-slate-800/90', 'border-slate-600');
+                    b.classList.add('bg-rose-600/80', 'border-rose-300');
+                }
+            });
+
+            if (isCorrect) {
+                p.correct++;
+                sound.playCorrect();
+                // ضوء أخضر داخل قمرة القيادة
+                cockpitEl.classList.add('ring-4', 'ring-emerald-400');
+                feedbackEl.className = "mt-2 p-2.5 rounded-xl text-xs md:text-sm font-bold bg-emerald-950/90 border border-emerald-500 text-emerald-200";
+                feedbackEl.innerHTML = `✅ إجابة صحيحة! تندفع طائرتك للأمام بسرعة!`;
+                feedbackEl.classList.remove('hidden');
+
+                // في حالة السؤال الفاصل، الإجابة الصحيحة تحسم الفوز فوراً
+                if (gameState.isTieBreaker) {
+                    updateHUD();
+                    setTimeout(() => {
+                        declareWinner(pNum, `حسم ${p.name} السؤال الفاصل بجدارة!`);
+                    }, 1500);
+                    return;
+                }
+            } else {
+                p.wrong++;
+                sound.playWrong();
+                // ضوء أحمر داخل قمرة القيادة
+                cockpitEl.classList.add('ring-4', 'ring-rose-500');
+                const correctText = q.options[q.correct] || "";
+                feedbackEl.className = "mt-2 p-2.5 rounded-xl text-xs md:text-sm font-bold bg-rose-950/90 border border-rose-500 text-rose-200";
+                feedbackEl.innerHTML = `❌ ${isTimeout ? 'انتهى الوقت!' : 'إجابة خاطئة!'} الصحيح: <span class="text-emerald-300 underline">${correctText}</span><br><span class="text-slate-300 font-normal text-xs">💡 ${q.explanation || 'واصل التركيز في السؤال القادم!'}</span>`;
+                feedbackEl.classList.remove('hidden');
+            }
+
+            updateHUD();
+
+            // الانتقال للسؤال التالي بعد انتهاء التغذية الراجعة دون إيقاف السباق
+            const delay = isCorrect ? 1300 : 2800;
+            setTimeout(() => {
+                cockpitEl.classList.remove('ring-4', 'ring-emerald-400', 'ring-rose-500');
+                if (gameState.phase === 'ended') return;
+
+                if (gameState.isTieBreaker) {
+                    // إذا أخطأ في السؤال الفاصل، ننتظر اللاعب الآخر أو نطرح سؤالاً فاصلاً جديداً
+                    if (gameState.p1.locked && gameState.p2.locked) {
+                        triggerTieBreaker();
+                    }
+                } else {
+                    p.qIndex++;
+                    renderPlayerQuestion(pNum);
+                }
+            }, delay);
+        }
+
+        /**
+         * تحديث واجهة العرض (HUD) وحالة التقدم وزر إطلاق الصاروخ
+         */
+        function updateHUD() {
+            const p1 = gameState.p1;
+            const p2 = gameState.p2;
+
+            document.getElementById('hud-p1-correct').textContent = p1.correct;
+            document.getElementById('hud-p1-wrong').textContent = p1.wrong;
+            document.getElementById('hud-p2-correct').textContent = p2.correct;
+            document.getElementById('hud-p2-wrong').textContent = p2.wrong;
+
+            // تحديث المتانة
+            const hp1Pct = Math.max(0, Math.round((p1.hp / gameConfig.maxHp) * 100));
+            const hp2Pct = Math.max(0, Math.round((p2.hp / gameConfig.maxHp) * 100));
+
+            document.getElementById('hud-p1-hp-text').textContent = `${hp1Pct}%`;
+            document.getElementById('hud-p1-hp-bar').style.width = `${hp1Pct}%`;
+            document.getElementById('hud-p2-hp-text').textContent = `${hp2Pct}%`;
+            document.getElementById('hud-p2-hp-bar').style.width = `${hp2Pct}%`;
+
+            // الأسئلة المتبقية
+            const totalQ = gameState.questionsPerPlayer;
+            const rem1 = Math.max(0, totalQ - p1.qIndex);
+            const rem2 = Math.max(0, totalQ - p2.qIndex);
+            document.getElementById('hud-remaining-q').textContent = Math.max(rem1, rem2);
+
+            // تحديث موقع الطائرتين على المسار المصغر
+            const prog1 = Math.min(90, 5 + (p1.correct / Math.max(1, totalQ)) * 85);
+            const prog2 = Math.min(90, 5 + (p2.correct / Math.max(1, totalQ)) * 85);
+            document.getElementById('minimap-p1').style.right = `${prog1}%`;
+            document.getElementById('minimap-p2').style.right = `${prog2}%`;
+
+            // تحديث حالة السباق والصوت
+            const statusBanner = document.getElementById('race-status-banner');
+            const diff = p1.correct - p2.correct;
+            sound.updateEnginePitch(diff);
+
+            if (diff === 0) {
+                statusBanner.textContent = "⚖️ تعادل! المنافسة ما زالت مفتوحة";
+                statusBanner.className = "text-xs md:text-sm font-black text-amber-300";
+            } else if (diff > 0) {
+                statusBanner.textContent = `🔵 ${p1.name} متقدم بفارق ${diff} إجابة!`;
+                statusBanner.className = "text-xs md:text-sm font-black text-blue-400";
+            } else {
+                statusBanner.textContent = `🔴 ${p2.name} متقدم بفارق ${Math.abs(diff)} إجابة!`;
+                statusBanner.className = "text-xs md:text-sm font-black text-red-400";
+            }
+
+            updateMissileButtons();
+        }
+
+        function updateMissileButtons() {
+            const diff = gameState.p1.correct - gameState.p2.correct;
+            const p1Box = document.getElementById('p1-missile-box');
+            const p2Box = document.getElementById('p2-missile-box');
+
+            // التحقق من شرط الهجوم: متقدم بإجابة واحدة على الأقل + لا يوجد صاروخ نشط + انتهاء فترة الانتظار
+            if (diff >= 1 && !activeMissile && gameState.p1.missileCooldown === 0 && gameState.phase === 'racing') {
+                p1Box.classList.remove('hidden');
+            } else {
+                p1Box.classList.add('hidden');
+            }
+
+            if (diff <= -1 && !activeMissile && gameState.p2.missileCooldown === 0 && gameState.phase === 'racing') {
+                p2Box.classList.remove('hidden');
+            } else {
+                p2Box.classList.add('hidden');
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5. نظام إطلاق الصواريخ السينمائي والانفجار وتقليل المتانة
+         * ============================================================================
+         */
+        document.getElementById('btn-p1-fire').addEventListener('click', () => launchMissile(1));
+        document.getElementById('btn-p2-fire').addEventListener('click', () => launchMissile(2));
+
+        function launchMissile(attackerNum) {
+            // إعادة التحقق الصارم من شروط الإطلاق
+            if (activeMissile || gameState.phase !== 'racing') return;
+            const diff = gameState.p1.correct - gameState.p2.correct;
+            if (attackerNum === 1 && (diff < 1 || gameState.p1.missileCooldown > 0)) return;
+            if (attackerNum === 2 && (diff > -1 || gameState.p2.missileCooldown > 0)) return;
+
+            const attacker = attackerNum === 1 ? gameState.p1 : gameState.p2;
+            const attackerMesh = attackerNum === 1 ? plane1Group : plane2Group;
+            const targetMesh = attackerNum === 1 ? plane2Group : plane1Group;
+
+            attacker.missilesFired++;
+            attacker.missileCooldown = 5; // 5 ثوانٍ فترة انتظار بعد الإطلاق
+            updateMissileButtons();
+
+            sound.playMissileLaunch();
+
+            // إظهار تنبيه وسط الشاشة
+            const alertEl = document.getElementById('center-battle-alert');
+            alertEl.textContent = `🚀 ${attacker.name} أطلق صاروخاً موجهاً!`;
+            alertEl.classList.remove('hidden');
+
+            // بناء مجسم الصاروخ ثلاثي الأبعاد
+            const missileGroup = new THREE.Group();
+            const bodyGeo = new THREE.CylinderGeometry(0.22, 0.22, 2.8, 12);
+            bodyGeo.rotateX(Math.PI / 2);
+            const bodyMat = new THREE.MeshPhongMaterial({ color: 0xf8fafc, emissive: 0xf59e0b, emissiveIntensity: 0.4 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+
+            const tipGeo = new THREE.ConeGeometry(0.25, 0.8, 12);
+            tipGeo.rotateX(-Math.PI / 2);
+            const tipMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            const tip = new THREE.Mesh(tipGeo, tipMat);
+            tip.position.z = -1.8;
+
+            const glowGeo = new THREE.SphereGeometry(0.45, 8, 8);
+            const glowMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            glow.position.z = 1.5;
+
+            missileGroup.add(body, tip, glow);
+            missileGroup.position.copy(attackerMesh.position);
+            missileGroup.position.y -= 0.5;
+            scene.add(missileGroup);
+
+            activeMissile = {
+                mesh: missileGroup,
+                attackerNum: attackerNum,
+                targetNum: attackerNum === 1 ? 2 : 1,
+                targetMesh: targetMesh,
+                progress: 0,
+                startPos: missileGroup.position.clone(),
+                trailTimer: 0
+            };
+
+            // تحريك الكاميرا لتتبع الصاروخ بوضوح
+            cameraMode = 'missile';
+        }
+
+        function triggerExplosionAt(pos, targetNum) {
+            sound.playExplosion();
+            sound.playAlarm();
+
+            const alertEl = document.getElementById('center-battle-alert');
+            const targetPlayer = targetNum === 1 ? gameState.p1 : gameState.p2;
+            alertEl.textContent = `💥 إصابة مباشرة لطائرة ${targetPlayer.name}!`;
+
+            // موجة ضوئية متوسعة (Shockwave)
+            const swGeo = new THREE.RingGeometry(0.5, 1.5, 32);
+            const swMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+            shockwaveMesh = new THREE.Mesh(swGeo, swMat);
+            shockwaveMesh.position.copy(pos);
+            shockwaveMesh.lookAt(camera.position);
+            scene.add(shockwaveMesh);
+
+            // شرارات ودخان الانفجار
+            for (let i = 0; i < 36; i++) {
+                const pGeo = new THREE.DodecahedronGeometry(0.4 + Math.random() * 0.6, 0);
+                const isFire = i % 2 === 0;
+                const pMat = new THREE.MeshBasicMaterial({
+                    color: isFire ? (Math.random() > 0.5 ? 0xf97316 : 0xfacc15) : 0x475569,
+                    transparent: true,
+                    opacity: 1
+                });
+                const particle = new THREE.Mesh(pGeo, pMat);
+                particle.position.copy(pos);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 28,
+                    (Math.random() - 0.5) * 28,
+                    (Math.random() - 0.5) * 28
+                );
+                scene.add(particle);
+                explosionParticles.push({ mesh: particle, vel: vel, life: 1.0 });
+            }
+
+            // تطبيق الضرر على الطائرة المصابة
+            targetPlayer.hp = Math.max(0, targetPlayer.hp - gameConfig.missileDamage);
+            targetPlayer.hitsTaken++;
+            targetPlayer.shakeTime = 1.5;
+
+            updateHUD();
+
+            setTimeout(() => {
+                alertEl.classList.add('hidden');
+                if (gameState.phase === 'racing') {
+                    cameraMode = 'race';
+                }
+                updateMissileButtons();
+            }, 1400);
+
+            // التحقق من سقوط الطائرة عند وصول المتانة للصفر
+            if (targetPlayer.hp <= 0) {
+                gameState.crashingPlayer = targetNum;
+                cameraMode = 'crash';
+                const winnerNum = targetNum === 1 ? 2 : 1;
+                const winnerName = winnerNum === 1 ? gameState.p1.name : gameState.p2.name;
+                setTimeout(() => {
+                    declareWinner(winnerNum, `تم إسقاط طائرة ${targetPlayer.name} بنجاح!`);
+                }, 2600);
+            }
+        }
+
+        /**
+         * التحقق من انتهاء الأسئلة وتحديد الفائز أو إطلاق السؤال الفاصل
+         */
+        function checkRaceCompletion() {
+            if (gameState.p1.qIndex >= gameState.p1.questions.length && gameState.p2.qIndex >= gameState.p2.questions.length && gameState.phase === 'racing') {
+                if (gameState.p1.correct > gameState.p2.correct) {
+                    declareWinner(1, `وصل ${gameState.p1.name} إلى خط النهاية متفوقاً بعدد الإجابات الصحيحة!`);
+                } else if (gameState.p2.correct > gameState.p1.correct) {
+                    declareWinner(2, `وصل ${gameState.p2.name} إلى خط النهاية متفوقاً بعدد الإجابات الصحيحة!`);
+                } else {
+                    triggerTieBreaker();
+                }
+            }
+        }
+
+        function triggerTieBreaker() {
+            gameState.phase = 'tiebreaker';
+            gameState.isTieBreaker = true;
+            // اختيار سؤالين فاصلين مختلفين من البنك لمنع الغش حتى في كسر التعادل
+            const shuffledPool = shuffleArray(questionBank);
+            gameState.tieBreakerQ1 = cloneAndShuffleQuestion(shuffledPool[0]);
+            gameState.tieBreakerQ2 = cloneAndShuffleQuestion(shuffledPool[1] || shuffledPool[0]);
+
+            const statusBanner = document.getElementById('race-status-banner');
+            statusBanner.textContent = "⚡ تعادل عند خط النهاية! سؤال فاصل مستقل لكل لاعب!";
+            statusBanner.className = "text-xs md:text-sm font-black text-amber-400 animate-pulse";
+
+            renderPlayerQuestion(1);
+            renderPlayerQuestion(2);
+        }
+
+        function declareWinner(winnerNum, reasonText) {
+            if (gameState.phase === 'ended') return;
+            gameState.phase = 'ended';
+            cameraMode = 'victory';
+            clearInterval(gameState.timerInterval);
+
+            sound.stopEngines();
+            sound.playVictory();
+
+            const winner = winnerNum === 1 ? gameState.p1 : gameState.p2;
+            document.getElementById('race-hud').classList.add('hidden');
+            document.getElementById('p1-floating-tag').classList.add('hidden');
+            document.getElementById('p2-floating-tag').classList.add('hidden');
+
+            document.getElementById('victory-reason').textContent = reasonText;
+            document.getElementById('winner-headline').textContent = `🏆 الفائز: ${winner.name}`;
+
+            // تعبئة لوحة النتائج النهائية
+            const p1HpPct = Math.max(0, Math.round((gameState.p1.hp / gameConfig.maxHp) * 100));
+            const p2HpPct = Math.max(0, Math.round((gameState.p2.hp / gameConfig.maxHp) * 100));
+
+            document.getElementById('res-p1-name').textContent = `${gameState.p1.name} ${winnerNum === 1 ? '👑' : ''}`;
+            document.getElementById('res-p1-correct').textContent = gameState.p1.correct;
+            document.getElementById('res-p1-wrong').textContent = gameState.p1.wrong;
+            document.getElementById('res-p1-missiles').textContent = gameState.p1.missilesFired;
+            document.getElementById('res-p1-hits').textContent = gameState.p1.hitsTaken;
+            document.getElementById('res-p1-hp').textContent = `${p1HpPct}%`;
+
+            document.getElementById('res-p2-name').textContent = `${gameState.p2.name} ${winnerNum === 2 ? '👑' : ''}`;
+            document.getElementById('res-p2-correct').textContent = gameState.p2.correct;
+            document.getElementById('res-p2-wrong').textContent = gameState.p2.wrong;
+            document.getElementById('res-p2-missiles').textContent = gameState.p2.missilesFired;
+            document.getElementById('res-p2-hits').textContent = gameState.p2.hitsTaken;
+            document.getElementById('res-p2-hp').textContent = `${p2HpPct}%`;
+
+            document.getElementById('victory-screen').classList.remove('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * 6. حلقة الحركة المستمرة (Animation Loop) - الطيران والسباق الدائم بدون توقف
+         * ============================================================================
+         */
+        let clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. حركة البيئة المستمرة (إعطاء إحساس السرعة الفائقة في السماء)
+            const worldSpeed = (gameState.phase === 'racing' || gameState.phase === 'tiebreaker') ? 115 : 55;
+
+            clouds.forEach(c => {
+                c.position.z += worldSpeed * dt * 0.75;
+                if (c.position.z > 120) c.position.z = -850;
+            });
+
+            islands.forEach(isl => {
+                isl.position.z += worldSpeed * dt * 0.55;
+                if (isl.position.z > 180) isl.position.z = -1650;
+            });
+
+            trackRings.forEach(r => {
+                r.position.z += worldSpeed * dt * 1.1;
+                r.rotation.z += dt * 0.4;
+                if (r.position.z > 90) r.position.z = -1710;
+            });
+
+            // 2. حركة الطائرتين المستمرة أثناء الأسئلة والتفكير
+            const leadDiff = gameState.p1.correct - gameState.p2.correct;
+            // حساب الموقع المستهدف على محور Z (التقدم للأمام يكون بقيمة Z سالبة)
+            const targetZ1 = -Math.max(-18, Math.min(26, leadDiff * 6.5));
+            const targetZ2 = -Math.max(-18, Math.min(26, -leadDiff * 6.5));
+
+            // انتقال سلس وطبيعي (Lerp) دون قفز مفاجئ
+            if (gameState.crashingPlayer !== 1) {
+                plane1Group.position.z += (targetZ1 - plane1Group.position.z) * dt * 2.2;
+                plane1Group.position.y = 15 + Math.sin(elapsed * 2.5) * 0.7;
+                plane1Group.rotation.z = Math.sin(elapsed * 1.8) * 0.08;
+                plane1Group.rotation.x = 0;
+            } else {
+                // سقوط اضطراري للطائرة الأولى
+                plane1Group.position.y -= dt * 18;
+                plane1Group.position.x -= dt * 12;
+                plane1Group.rotation.z += dt * 2.5;
+                plane1Group.rotation.x -= dt * 0.8;
+            }
+
+            if (gameState.crashingPlayer !== 2) {
+                plane2Group.position.z += (targetZ2 - plane2Group.position.z) * dt * 2.2;
+                plane2Group.position.y = 15 + Math.cos(elapsed * 2.5) * 0.7;
+                plane2Group.rotation.z = Math.cos(elapsed * 1.8) * 0.08;
+                plane2Group.rotation.x = 0;
+            } else {
+                // سقوط اضطراري للطائرة الثانية
+                plane2Group.position.y -= dt * 18;
+                plane2Group.position.x += dt * 12;
+                plane2Group.rotation.z -= dt * 2.5;
+                plane2Group.rotation.x -= dt * 0.8;
+            }
+
+            // اهتزاز الطائرة عند الإصابة أو انخفاض المتانة
+            if (gameState.p1.shakeTime > 0) {
+                gameState.p1.shakeTime -= dt;
+                plane1Group.position.x = -7 + (Math.random() - 0.5) * 1.4;
+            } else if (gameState.crashingPlayer !== 1) {
+                plane1Group.position.x += (-7 - plane1Group.position.x) * dt * 5;
+            }
+
+            if (gameState.p2.shakeTime > 0) {
+                gameState.p2.shakeTime -= dt;
+                plane2Group.position.x = 7 + (Math.random() - 0.5) * 1.4;
+            } else if (gameState.crashingPlayer !== 2) {
+                plane2Group.position.x += (7 - plane2Group.position.x) * dt * 5;
+            }
+
+            // نبض لهب المحركات النفاثة
+            if (propeller1) propeller1.scale.set(1, 1, 0.8 + Math.random() * 0.5);
+            if (propeller2) propeller2.scale.set(1, 1, 0.8 + Math.random() * 0.5);
+
+            // 3. توليد دخان الأضرار تدريجياً حسب متانة كل طائرة
+            handleDamageSmoke(1, plane1Group, gameState.p1.hp, p1SmokeParticles, dt);
+            handleDamageSmoke(2, plane2Group, gameState.p2.hp, p2SmokeParticles, dt);
+
+            // 4. تحديث حركة الصاروخ الموجه في الجو
+            if (activeMissile) {
+                activeMissile.progress += dt * 1.35; // يستغرق ~0.75 ثانية ليراه الطالب بوضوح
+                const targetPos = activeMissile.targetMesh.position.clone();
+                activeMissile.mesh.position.lerpVectors(activeMissile.startPos, targetPos, Math.min(activeMissile.progress, 1));
+                activeMissile.mesh.lookAt(targetPos);
+
+                // أثر دخان مضيء خلف الصاروخ
+                activeMissile.trailTimer += dt;
+                if (activeMissile.trailTimer > 0.025) {
+                    activeMissile.trailTimer = 0;
+                    spawnTrailParticle(activeMissile.mesh.position);
+                }
+
+                if (activeMissile.progress >= 1) {
+                    const hitPos = activeMissile.targetMesh.position.clone();
+                    const targetNum = activeMissile.targetNum;
+                    scene.remove(activeMissile.mesh);
+                    activeMissile = null;
+                    triggerExplosionAt(hitPos, targetNum);
+                }
+            }
+
+            // 5. تحديث جزيئات الانفجار والموجة الضوئية
+            for (let i = explosionParticles.length - 1; i >= 0; i--) {
+                const ep = explosionParticles[i];
+                ep.life -= dt * 1.1;
+                ep.mesh.position.addScaledVector(ep.vel, dt);
+                ep.mesh.scale.setScalar(Math.max(0.01, ep.life));
+                ep.mesh.material.opacity = Math.max(0, ep.life);
+                if (ep.life <= 0) {
+                    scene.remove(ep.mesh);
+                    explosionParticles.splice(i, 1);
+                }
+            }
+
+            if (shockwaveMesh) {
+                shockwaveMesh.scale.addScalar(dt * 28);
+                shockwaveMesh.material.opacity -= dt * 1.4;
+                if (shockwaveMesh.material.opacity <= 0) {
+                    scene.remove(shockwaveMesh);
+                    shockwaveMesh = null;
+                }
+            }
+
+            // 6. حركة الكاميرا السينمائية حسب الحالة
+            updateCamera(dt, elapsed);
+
+            // 7. تحديث مواقع بطاقات الأسماء الطائرة فوق الطائرات
+            updateFloatingTag(plane1Group, 'p1-floating-tag');
+            updateFloatingTag(plane2Group, 'p2-floating-tag');
+
+            renderer.render(scene, camera);
+        }
+
+        function handleDamageSmoke(pNum, planeMesh, hp, list, dt) {
+            const hpPct = (hp / gameConfig.maxHp) * 100;
+            // يظهر الدخان عند 50% أو أقل، ويزداد كثافة عند 25%
+            if (hpPct <= 50 && Math.random() < (hpPct <= 25 ? 0.65 : 0.25)) {
+                const sGeo = new THREE.DodecahedronGeometry(hpPct <= 25 ? 0.65 : 0.4, 0);
+                const sMat = new THREE.MeshBasicMaterial({
+                    color: hpPct <= 25 ? 0x1e293b : 0x94a3b8,
+                    transparent: true,
+                    opacity: 0.7
+                });
+                const smoke = new THREE.Mesh(sGeo, sMat);
+                smoke.position.copy(planeMesh.position);
+                smoke.position.z += 4.5;
+                scene.add(smoke);
+                list.push({ mesh: smoke, life: 1.0 });
+            }
+
+            for (let i = list.length - 1; i >= 0; i--) {
+                const s = list[i];
+                s.life -= dt * 1.4;
+                s.mesh.position.z += dt * 35;
+                s.mesh.position.y += dt * 3;
+                s.mesh.scale.addScalar(dt * 1.5);
+                s.mesh.material.opacity = Math.max(0, s.life * 0.7);
+                if (s.life <= 0) {
+                    scene.remove(s.mesh);
+                    list.splice(i, 1);
+                }
+            }
+        }
+
+        function spawnTrailParticle(pos) {
+            const tGeo = new THREE.SphereGeometry(0.28, 6, 6);
+            const tMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 });
+            const tMesh = new THREE.Mesh(tGeo, tMat);
+            tMesh.position.copy(pos);
+            scene.add(tMesh);
+            explosionParticles.push({
+                mesh: tMesh,
+                vel: new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 15),
+                life: 0.45
+            });
+        }
+
+        function updateCamera(dt, elapsed) {
+            if (cameraMode === 'intro') {
+                // لقطة جوية واسعة ثم الاقتراب من الطائرتين
+                introProgress = Math.min(1, introProgress + dt * 0.35);
+                const targetCamPos = new THREE.Vector3(
+                    Math.sin(elapsed * 0.5) * 8,
+                    22 - introProgress * 2,
+                    55 - introProgress * 25
+                );
+                camera.position.lerp(targetCamPos, dt * 3);
+                camera.lookAt(0, 14, -5);
+            } else if (cameraMode === 'missile' && activeMissile) {
+                // تتبع الصاروخ من الخلف والجانب لإظهار الانفجار بوضوح
+                const mPos = activeMissile.mesh.position;
+                const desiredPos = new THREE.Vector3(mPos.x * 0.5, mPos.y + 5, mPos.z + 18);
+                camera.position.lerp(desiredPos, dt * 6);
+                camera.lookAt(activeMissile.targetMesh.position);
+            } else if (cameraMode === 'crash') {
+                const crashingMesh = gameState.crashingPlayer === 1 ? plane1Group : plane2Group;
+                camera.position.lerp(new THREE.Vector3(0, 22, 34), dt * 3);
+                camera.lookAt(crashingMesh.position);
+            } else if (cameraMode === 'victory') {
+                const winnerMesh = gameState.p1.hp > 0 && (gameState.p1.correct >= gameState.p2.correct || gameState.p2.hp <= 0) ? plane1Group : plane2Group;
+                const desired = new THREE.Vector3(winnerMesh.position.x + Math.sin(elapsed) * 10, winnerMesh.position.y + 4, winnerMesh.position.z - 14);
+                camera.position.lerp(desired, dt * 3);
+                camera.lookAt(winnerMesh.position);
+            } else {
+                // وضع السباق الطبيعي: إظهار الطائرتين بوضوح في الجزء العلوي/الأوسط فوق لوحتي الأسئلة
+                const midZ = (plane1Group.position.z + plane2Group.position.z) * 0.5;
+                const desiredPos = new THREE.Vector3(Math.sin(elapsed * 0.4) * 2.5, 20.5, midZ + 28);
+                camera.position.lerp(desiredPos, dt * 4);
+                camera.lookAt(0, 12.5, midZ - 8);
+            }
+        }
+
+        function updateFloatingTag(planeMesh, tagId) {
+            const tagEl = document.getElementById(tagId);
+            if (tagEl.classList.contains('hidden')) return;
+
+            const pos = planeMesh.position.clone();
+            pos.y += 3.2;
+            pos.project(camera);
+
+            if (pos.z > 1) {
+                tagEl.style.opacity = '0';
+                return;
+            }
+            tagEl.style.opacity = '1';
+            const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-(pos.y * 0.5) + 0.5) * window.innerHeight;
+            tagEl.style.left = `${x}px`;
+            tagEl.style.top = `${y}px`;
+        }
+
+        /**
+         * ============================================================================
+         * 7. لوحة تحكم المعلم وإدارة بنك الأسئلة والأحداث
+         * ============================================================================
+         */
+        function openTeacherDashboard() {
+            document.getElementById('cfg-subject').value = gameConfig.subject;
+            document.getElementById('cfg-lesson').value = gameConfig.lesson;
+            document.getElementById('cfg-env').value = gameConfig.env;
+            document.getElementById('cfg-hp').value = gameConfig.maxHp;
+            document.getElementById('cfg-damage').value = gameConfig.missileDamage;
+            document.getElementById('cfg-time').value = gameConfig.questionTime;
+            document.getElementById('cfg-max-q').value = gameConfig.maxQuestions;
+            document.getElementById('cfg-points').value = gameConfig.stepPoints;
+
+            renderTeacherQuestionsList();
+            document.getElementById('teacher-modal').classList.remove('hidden');
+        }
+
+        function closeTeacherDashboard() {
+            gameConfig.subject = document.getElementById('cfg-subject').value.trim() || "العلوم";
+            gameConfig.lesson = document.getElementById('cfg-lesson').value.trim() || "درس عام";
+            gameConfig.env = document.getElementById('cfg-env').value;
+            gameConfig.maxHp = Math.max(25, parseInt(document.getElementById('cfg-hp').value) || 100);
+            gameConfig.missileDamage = Math.max(5, parseInt(document.getElementById('cfg-damage').value) || 25);
+            gameConfig.questionTime = Math.max(5, parseInt(document.getElementById('cfg-time').value) || 20);
+            gameConfig.maxQuestions = Math.max(1, parseInt(document.getElementById('cfg-max-q').value) || 10);
+            gameConfig.stepPoints = Math.max(1, parseInt(document.getElementById('cfg-points').value) || 10);
+
+            applyEnvironmentTheme(gameConfig.env);
+            saveData();
+            document.getElementById('teacher-modal').classList.add('hidden');
+        }
+
+        function renderTeacherQuestionsList() {
+            const listEl = document.getElementById('questions-list-container');
+            document.getElementById('bank-total-count').textContent = questionBank.length;
+            listEl.innerHTML = "";
+
+            if (questionBank.length === 0) {
+                listEl.innerHTML = `<p class="text-center text-slate-400 text-sm py-4">لا توجد أسئلة حالياً. أضف أسئلتك من النموذج أعلاه.</p>`;
+                return;
+            }
+
+            questionBank.forEach((q, idx) => {
+                const item = document.createElement('div');
+                item.className = "bg-slate-800/90 border border-slate-700 rounded-xl p-3 flex items-start justify-between gap-2";
+                item.innerHTML = `
+                    <div class="text-xs space-y-1 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-blue-900 text-blue-200 px-2 py-0.5 rounded font-bold">${q.type}</span>
+                            <span class="bg-slate-700 text-amber-300 px-2 py-0.5 rounded">${q.difficulty}</span>
+                        </div>
+                        <p class="font-bold text-white text-sm">${idx + 1}. ${q.text}</p>
+                        <p class="text-emerald-400">✔ الصحيح: ${q.options[q.correct] || ''}</p>
+                    </div>
+                    <div class="flex flex-col gap-1 shrink-0">
+                        <button class="edit-q-btn bg-amber-600/80 hover:bg-amber-500 text-white text-xs px-2.5 py-1 rounded-lg" data-idx="${idx}">تعديل</button>
+                        <button class="del-q-btn bg-rose-600/80 hover:bg-rose-500 text-white text-xs px-2.5 py-1 rounded-lg" data-idx="${idx}">حذف</button>
+                    </div>
+                `;
+                listEl.appendChild(item);
+            });
+
+            // أحداث التعديل والحذف
+            listEl.querySelectorAll('.edit-q-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = parseInt(e.target.dataset.idx);
+                    loadQuestionToForm(idx);
+                });
+            });
+
+            listEl.querySelectorAll('.del-q-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = parseInt(e.target.dataset.idx);
+                    questionBank.splice(idx, 1);
+                    saveData();
+                    renderTeacherQuestionsList();
+                });
+            });
+        }
+
+        function loadQuestionToForm(idx) {
+            const q = questionBank[idx];
+            document.getElementById('edit-q-index').value = idx;
+            document.getElementById('form-q-title').textContent = `✏️ تعديل السؤال رقم (${idx + 1})`;
+            document.getElementById('q-type-select').value = q.type;
+            document.getElementById('q-diff-select').value = q.difficulty;
+            document.getElementById('q-text-input').value = q.text;
+            document.getElementById('q-img-input').value = q.image || "";
+            document.getElementById('opt-0').value = q.options[0] || "";
+            document.getElementById('opt-1').value = q.options[1] || "";
+            document.getElementById('opt-2').value = q.options[2] || "";
+            document.getElementById('opt-3').value = q.options[3] || "";
+            document.getElementById('q-correct-select').value = q.correct;
+            document.getElementById('q-exp-input').value = q.explanation || "";
+        }
+
+        function resetQuestionForm() {
+            document.getElementById('edit-q-index').value = -1;
+            document.getElementById('form-q-title').textContent = "➕ إضافة سؤال جديد";
+            document.getElementById('q-text-input').value = "";
+            document.getElementById('q-img-input').value = "";
+            document.getElementById('opt-0').value = "";
+            document.getElementById('opt-1').value = "";
+            document.getElementById('opt-2').value = "";
+            document.getElementById('opt-3').value = "";
+            document.getElementById('q-correct-select').value = 0;
+            document.getElementById('q-exp-input').value = "";
+        }
+
+        // تغيير الاختيارات تلقائياً عند اختيار "صح أو خطأ"
+        document.getElementById('q-type-select').addEventListener('change', (e) => {
+            if (e.target.value === "صح أو خطأ") {
+                document.getElementById('opt-0').value = "صح";
+                document.getElementById('opt-1').value = "خطأ";
+                document.getElementById('opt-2').value = "";
+                document.getElementById('opt-3').value = "";
+            }
+        });
+
+        document.getElementById('btn-save-question').addEventListener('click', () => {
+            const text = document.getElementById('q-text-input').value.trim();
+            const opts = [
+                document.getElementById('opt-0').value.trim(),
+                document.getElementById('opt-1').value.trim(),
+                document.getElementById('opt-2').value.trim(),
+                document.getElementById('opt-3').value.trim()
+            ].filter(o => o !== "");
+
+            if (!text || opts.length < 2) {
+                const btn = document.getElementById('btn-save-question');
+                const oldText = btn.textContent;
+                btn.textContent = "⚠️ أدخل نص السؤال واختيارين على الأقل!";
+                btn.classList.replace('bg-blue-600', 'bg-rose-600');
+                setTimeout(() => {
+                    btn.textContent = oldText;
+                    btn.classList.replace('bg-rose-600', 'bg-blue-600');
+                }, 2000);
+                return;
+            }
+
+            const correctIdx = Math.min(parseInt(document.getElementById('q-correct-select').value), opts.length - 1);
+            const newQ = {
+                type: document.getElementById('q-type-select').value,
+                difficulty: document.getElementById('q-diff-select').value,
+                text: text,
+                image: document.getElementById('q-img-input').value.trim(),
+                options: opts,
+                correct: correctIdx,
+                explanation: document.getElementById('q-exp-input').value.trim()
+            };
+
+            const editIdx = parseInt(document.getElementById('edit-q-index').value);
+            if (editIdx >= 0) {
+                questionBank[editIdx] = newQ;
+            } else {
+                questionBank.push(newQ);
+            }
+
+            saveData();
+            resetQuestionForm();
+            renderTeacherQuestionsList();
+        });
+
+        document.getElementById('btn-reset-q-form').addEventListener('click', resetQuestionForm);
+        document.getElementById('btn-clear-all-q').addEventListener('click', () => {
+            questionBank = [];
+            saveData();
+            renderTeacherQuestionsList();
+        });
+
+        // أزرار فتح وإغلاق لوحة المعلم
+        document.getElementById('btn-open-teacher').addEventListener('click', openTeacherDashboard);
+        document.getElementById('btn-hud-teacher').addEventListener('click', openTeacherDashboard);
+        document.getElementById('btn-close-teacher').addEventListener('click', closeTeacherDashboard);
+
+        // أزرار التحكم بالصوت
+        document.getElementById('btn-toggle-audio').addEventListener('click', (e) => {
+            sound.muted = !sound.muted;
+            e.target.textContent = sound.muted ? "🔇" : "🔊";
+            if (sound.muted) sound.stopEngines();
+            else if (gameState.phase === 'racing') sound.startEngines();
+        });
+
+        document.getElementById('vol-engine').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value);
+            document.getElementById('vol-engine-val').textContent = `${val}%`;
+            sound.volumes.engine = val / 100;
+        });
+        document.getElementById('vol-sfx').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value);
+            document.getElementById('vol-sfx-val').textContent = `${val}%`;
+            sound.volumes.sfx = val / 100;
+        });
+        document.getElementById('vol-music').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value);
+            document.getElementById('vol-music-val').textContent = `${val}%`;
+            sound.volumes.music = val / 100;
+        });
+
+        // أزرار شاشة الفوز
+        document.getElementById('btn-restart-same').addEventListener('click', () => {
+            startNewMatch(gameState.p1.name, gameState.p2.name);
+        });
+
+        document.getElementById('btn-back-setup').addEventListener('click', () => {
+            gameState.phase = 'setup';
+            cameraMode = 'intro';
+            sound.stopEngines();
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('setup-screen').classList.remove('hidden');
+        });
+
+        // بدء التشغيل عند اكتمال تحميل الصفحة
+        window.onload = function () {
+            loadSavedData();
+            init3D();
+            animate();
+        };
+    </script>
+</body>
+</html>
